@@ -1,0 +1,38 @@
+package com.eventstracker.data.local
+
+import androidx.room.*
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface EventDao {
+
+    @Query("SELECT * FROM events ORDER BY date ASC")
+    fun getAllEvents(): Flow<List<EventEntity>>
+
+    @Query("SELECT * FROM events WHERE isFavorite = 1 ORDER BY date ASC")
+    fun getFavoriteEvents(): Flow<List<EventEntity>>
+
+    @Query("SELECT * FROM events WHERE date >= :startDate AND date <= :endDate ORDER BY date ASC")
+    fun getEventsByDateRange(startDate: Long, endDate: Long): Flow<List<EventEntity>>
+
+    @Query("SELECT * FROM events WHERE id = :id")
+    suspend fun getEventById(id: Long): EventEntity?
+
+    @Query("SELECT * FROM events WHERE date >= :today ORDER BY date ASC LIMIT :limit")
+    fun getUpcomingEvents(today: Long, limit: Int = 10): Flow<List<EventEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertEvent(event: EventEntity): Long
+
+    @Update
+    suspend fun updateEvent(event: EventEntity)
+
+    @Delete
+    suspend fun deleteEvent(event: EventEntity)
+
+    @Query("DELETE FROM events WHERE id = :id")
+    suspend fun deleteEventById(id: Long)
+
+    @Query("SELECT * FROM events WHERE title = :title AND date = :date LIMIT 1")
+    suspend fun findDuplicate(title: String, date: Long): EventEntity?
+}

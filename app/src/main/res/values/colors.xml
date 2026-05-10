@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="birthday">#FF9800</color>
+    <color name="anniversary">#9C27B0</color>
+    <color name="other">#2196F3</color>
+    <color name="favorite">#FFD700</color>
+</resources>
