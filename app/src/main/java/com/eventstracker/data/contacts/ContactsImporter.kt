@@ -1,4 +1,4 @@
-package com.eventstracker.data.import
+package com.eventstracker.data.contacts
 
 import android.content.ContentResolver
 import android.content.Context

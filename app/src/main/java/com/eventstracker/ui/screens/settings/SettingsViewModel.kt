@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.eventstracker.data.backup.BackupManager
-import com.eventstracker.data.import.ContactsImporter
+import com.eventstracker.data.contacts.ContactsImporter
 import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.ui.permissions.PermissionHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
