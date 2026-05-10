@@ -1,8 +1,6 @@
 package com.eventstracker.ui.screens.settings
 
 import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -38,13 +36,17 @@ fun SettingsScreen(
     val context = LocalContext.current
     var showThemeDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
-    var showBackupDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var importJson by remember { mutableStateOf("") }
 
-    LaunchedEffect(uiState.importContactsResult) {
-        uiState.importContactsResult?.let {
-            // Auto-dismiss after showing
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let {
+            context.contentResolver.openInputStream(it)?.use { inputStream ->
+                importJson = inputStream.bufferedReader().readText()
+                showImportDialog = true
+            }
         }
     }
 
@@ -69,69 +71,6 @@ fun SettingsScreen(
         )
     }
 
-    if (showBackupDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                viewModel.clearExportResult()
-                showBackupDialog = false
-            },
-            title = { Text("Backup & Restore") },
-            text = {
-                Column {
-                    if (uiState.isLoading) {
-                        CircularProgressIndicator()
-                    } else {
-                        Text(
-                            text = if (uiState.exportResult?.startsWith("Error") == true)
-                                uiState.exportResult!!
-                            else
-                                "Your backup data (copy this):",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        if (uiState.exportResult?.startsWith("Error") != true && uiState.exportResult != null) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = uiState.exportResult ?: "",
-                                onValueChange = {},
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(200.dp),
-                                readOnly = true,
-                                textStyle = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                if (uiState.exportResult != null && !uiState.exportResult!!.startsWith("Error")) {
-                    TextButton(onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Backup", uiState.exportResult))
-                        viewModel.clearExportResult()
-                        showBackupDialog = false
-                    }) {
-                        Text("Copy & Close")
-                    }
-                } else {
-                    TextButton(onClick = {
-                        viewModel.exportEvents()
-                    }) {
-                        Text("Export")
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    viewModel.clearExportResult()
-                    showBackupDialog = false
-                }) {
-                    Text("Close")
-                }
-            }
-        )
-    }
-
     if (showImportDialog) {
         AlertDialog(
             onDismissRequest = {
@@ -141,22 +80,22 @@ fun SettingsScreen(
             title = { Text("Import Events") },
             text = {
                 Column {
-                    Text("Paste your backup JSON below:")
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = importJson,
-                        onValueChange = { importJson = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp),
-                        textStyle = MaterialTheme.typography.bodySmall
-                    )
-                    if (uiState.exportResult != null && uiState.exportResult!!.startsWith("Import")) {
+                    Text("Load a backup JSON file to import events:")
+                    Spacer(modifier = Modifier.height(16.dp))
+                    OutlinedButton(
+                        onClick = { filePickerLauncher.launch(arrayOf("application/json")) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Select JSON File")
+                    }
+                    if (importJson.isNotBlank()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = uiState.exportResult!!,
+                            text = "File loaded - ready to import",
                             color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
                 }
@@ -165,6 +104,8 @@ fun SettingsScreen(
                 TextButton(
                     onClick = {
                         viewModel.importEvents(importJson)
+                        importJson = ""
+                        showImportDialog = false
                     },
                     enabled = importJson.isNotBlank()
                 ) {
@@ -174,13 +115,19 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = {
                     importJson = ""
-                    viewModel.clearExportResult()
                     showImportDialog = false
                 }) {
                     Text("Cancel")
                 }
             }
         )
+    }
+
+    // Show snackbar for export result
+    LaunchedEffect(uiState.exportResult) {
+        uiState.exportResult?.let {
+            // Result shown in snackbar
+        }
     }
 
     val contactsPermissionLauncher = rememberLauncherForActivityResult(
@@ -347,15 +294,15 @@ fun SettingsScreen(
 
             SettingsSection(title = "Data") {
                 SettingsItem(
-                    icon = Icons.Default.Backup,
-                    title = "Backup & Restore",
-                    subtitle = "Export or import your events",
-                    onClick = { showBackupDialog = true }
+                    icon = Icons.Default.Upload,
+                    title = "Export Backup",
+                    subtitle = "Save events to JSON file",
+                    onClick = { viewModel.exportEventsToFile() }
                 )
                 SettingsItem(
-                    icon = Icons.Default.Restore,
-                    title = "Import from Backup",
-                    subtitle = "Restore events from JSON",
+                    icon = Icons.Default.Download,
+                    title = "Import Backup",
+                    subtitle = "Import events from JSON file",
                     onClick = { showImportDialog = true }
                 )
                 SettingsItem(

@@ -103,11 +103,11 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun exportEvents() {
+    fun exportEventsToFile() {
         viewModelScope.launch {
             try {
-                val json = backupManager.exportEventsToJson()
-                _uiState.value = _uiState.value.copy(exportResult = json)
+                val fileName = backupManager.exportEventsToFile(context)
+                _uiState.value = _uiState.value.copy(exportResult = fileName)
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(exportResult = "Error: ${e.message}")
             }
