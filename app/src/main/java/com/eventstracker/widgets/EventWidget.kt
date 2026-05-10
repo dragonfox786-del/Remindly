@@ -32,8 +32,14 @@ class EventWidget : GlanceAppWidget() {
 
     @Composable
     private fun EventWidgetContent() {
-        val widgetBackground = ColorProvider(Color(0xFF6750A4))
-        val whiteColor = ColorProvider(Color.White)
+        val widgetBackground = ColorProvider(
+            day = Color(0xFF6750A4),
+            night = Color(0xFF6750A4)
+        )
+        val whiteColor = ColorProvider(
+            day = Color.White,
+            night = Color.White
+        )
 
         Column(
             modifier = GlanceModifier
