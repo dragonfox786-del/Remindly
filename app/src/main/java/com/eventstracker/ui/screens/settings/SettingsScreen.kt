@@ -37,6 +37,27 @@ fun SettingsScreen(
     var showThemeDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
 
+    if (uiState.showClearConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissClearConfirmDialog() },
+            title = { Text("Clear All Events?") },
+            text = { Text("This will permanently delete all events. This action cannot be undone.") },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.clearAllEvents() },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Delete All")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissClearConfirmDialog() }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     val contactsPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -209,7 +230,7 @@ fun SettingsScreen(
                     icon = Icons.Default.Delete,
                     title = "Clear All Events",
                     subtitle = "Delete all events permanently",
-                    onClick = { }
+                    onClick = { viewModel.showClearConfirmDialog() }
                 )
             }
 

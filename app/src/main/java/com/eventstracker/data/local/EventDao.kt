@@ -32,4 +32,7 @@ interface EventDao {
 
     @Query("DELETE FROM events WHERE id = :id")
     suspend fun deleteEventById(id: Long)
+
+    @Query("DELETE FROM events")
+    suspend fun deleteAllEvents()
 }

@@ -20,13 +20,15 @@ data class SettingsUiState(
     val theme: String = "System",
     val isLoading: Boolean = true,
     val contactsPermissionGranted: Boolean = false,
-    val calendarPermissionGranted: Boolean = false
+    val calendarPermissionGranted: Boolean = false,
+    val showClearConfirmDialog: Boolean = false
 )
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settingsDataStore: SettingsDataStore,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val eventRepository: EventRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -77,5 +79,20 @@ class SettingsViewModel @Inject constructor(
 
     fun setCalendarPermissionGranted(granted: Boolean) {
         _uiState.value = _uiState.value.copy(calendarPermissionGranted = granted)
+    }
+
+    fun showClearConfirmDialog() {
+        _uiState.value = _uiState.value.copy(showClearConfirmDialog = true)
+    }
+
+    fun dismissClearConfirmDialog() {
+        _uiState.value = _uiState.value.copy(showClearConfirmDialog = false)
+    }
+
+    fun clearAllEvents() {
+        viewModelScope.launch {
+            eventRepository.deleteAllEvents()
+            _uiState.value = _uiState.value.copy(showClearConfirmDialog = false)
+        }
     }
 }

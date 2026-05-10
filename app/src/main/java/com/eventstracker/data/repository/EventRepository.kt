@@ -46,4 +46,7 @@ class EventRepository @Inject constructor(
 
     suspend fun deleteEventById(id: Long) =
         eventDao.deleteEventById(id)
+
+    suspend fun deleteAllEvents() =
+        eventDao.deleteAllEvents()
 }
