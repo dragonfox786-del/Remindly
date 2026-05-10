@@ -1,5 +1,12 @@
 package com.eventstracker.ui.screens.settings
 
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,8 +18,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.eventstracker.ui.permissions.PermissionHelper
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -21,8 +30,25 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
     var showThemeDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
+
+    val contactsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            viewModel.setContactsPermissionGranted(true)
+        }
+    }
+
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            viewModel.setCalendarPermissionGranted(true)
+        }
+    }
 
     if (showThemeDialog) {
         AlertDialog(
@@ -160,14 +186,44 @@ fun SettingsScreen(
                 SettingsItem(
                     icon = Icons.Default.Contacts,
                     title = "Contacts",
-                    subtitle = "Allow access to import birthdays",
-                    onClick = { }
+                    subtitle = if (uiState.contactsPermissionGranted) "Allowed" else "Allow access to import birthdays",
+                    onClick = {
+                        if (uiState.contactsPermissionGranted) {
+                            openAppSettings(context)
+                        } else {
+                            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                        }
+                    },
+                    trailing = {
+                        if (!uiState.contactsPermissionGranted) {
+                            Text(
+                                text = "Tap to allow",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 )
                 SettingsItem(
                     icon = Icons.Default.CalendarMonth,
                     title = "Calendar",
-                    subtitle = "Allow access to sync events",
-                    onClick = { }
+                    subtitle = if (uiState.calendarPermissionGranted) "Allowed" else "Allow access to sync events",
+                    onClick = {
+                        if (uiState.calendarPermissionGranted) {
+                            openAppSettings(context)
+                        } else {
+                            calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                        }
+                    },
+                    trailing = {
+                        if (!uiState.calendarPermissionGranted) {
+                            Text(
+                                text = "Tap to allow",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 )
             }
 
@@ -223,4 +279,11 @@ fun SettingsItem(
         trailingContent = trailing,
         modifier = Modifier.clickable(onClick = onClick)
     )
+}
+
+private fun openAppSettings(context: android.content.Context) {
+    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+        data = Uri.fromParts("package", context.packageName, null)
+    }
+    context.startActivity(intent)
 }

@@ -10,10 +10,14 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.eventstracker.data.local.SettingsDataStore
+import com.eventstracker.data.local.dataStore
 
 private val DarkColorScheme = darkColorScheme(
     primary = PrimaryDark,
@@ -33,13 +37,21 @@ private val LightColorScheme = lightColorScheme(
 
 @Composable
 fun RemindlyTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
+    val context = LocalContext.current
+    val settingsDataStore = SettingsDataStore(context)
+    val theme by settingsDataStore.theme.collectAsState(initial = "System")
+    val dynamicColor = theme == "System"
+
+    val darkTheme = when (theme) {
+        "Dark" -> true
+        "Light" -> false
+        else -> isSystemInDarkTheme()
+    }
+
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         darkTheme -> DarkColorScheme

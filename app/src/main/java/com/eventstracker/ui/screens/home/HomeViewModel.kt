@@ -67,24 +67,33 @@ class HomeViewModel @Inject constructor(
 
     private fun getDateRange(filter: TimeFilter): Pair<Long, Long> {
         val calendar = Calendar.getInstance()
-        val today = calendar.apply {
+        val todayStart = calendar.apply {
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
 
-        val endOfDay = calendar.apply {
+        val todayEnd = calendar.apply {
             set(Calendar.HOUR_OF_DAY, 23)
             set(Calendar.MINUTE, 59)
             set(Calendar.SECOND, 59)
         }.timeInMillis
 
+        val tomorrowStart = todayStart + 86400000L
+        val tomorrowEnd = tomorrowStart + 86399000L
+
+        val fifteenDaysStart = todayStart + 2 * 86400000L
+        val fifteenDaysEnd = todayStart + 15 * 86400000L - 1
+
+        val sixtyDaysStart = todayStart + 16 * 86400000L
+        val sixtyDaysEnd = todayStart + 60 * 86400000L - 1
+
         return when (filter) {
-            TimeFilter.TODAY -> today to endOfDay
-            TimeFilter.TOMORROW -> today + 86400000 to today + 86400000 + 86399000
-            TimeFilter.FIFTEEN_DAYS -> today to today + (15 * 86400000L) - 1
-            TimeFilter.SIXTY_DAYS -> today to today + (60 * 86400000L) - 1
+            TimeFilter.TODAY -> todayStart to todayEnd
+            TimeFilter.TOMORROW -> tomorrowStart to tomorrowEnd
+            TimeFilter.FIFTEEN_DAYS -> fifteenDaysStart to fifteenDaysEnd
+            TimeFilter.SIXTY_DAYS -> sixtyDaysStart to sixtyDaysEnd
         }
     }
 
