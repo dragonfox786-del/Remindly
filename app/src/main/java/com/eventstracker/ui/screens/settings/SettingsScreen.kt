@@ -1,5 +1,6 @@
 package com.eventstracker.ui.screens.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -223,7 +224,3 @@ fun SettingsItem(
         modifier = Modifier.clickable(onClick = onClick)
     )
 }
-
-private fun Modifier.clickable(onClick: () -> Unit): Modifier = this.then(
-    androidx.compose.foundation.clickable(onClick = onClick) as Modifier
-)

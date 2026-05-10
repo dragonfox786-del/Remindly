@@ -19,6 +19,7 @@ import androidx.glance.layout.padding
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import androidx.glance.color.ColorProvider
 import com.eventstracker.MainActivity
 
 class EventWidget : GlanceAppWidget() {
@@ -31,10 +32,13 @@ class EventWidget : GlanceAppWidget() {
 
     @Composable
     private fun EventWidgetContent() {
+        val widgetBackground = ColorProvider(Color(0xFF6750A4))
+        val whiteColor = ColorProvider(Color.White)
+
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(Color(0xFF6750A4))
+                .background(widgetBackground)
                 .clickable(actionStartActivity<MainActivity>()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = Alignment.CenterHorizontally
@@ -48,12 +52,12 @@ class EventWidget : GlanceAppWidget() {
                 style = TextStyle(
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = whiteColor
                 )
             )
             Text(
                 text = "Tap to open",
-                style = TextStyle(fontSize = 12.sp, color = Color.White.copy(alpha = 0.8f))
+                style = TextStyle(fontSize = 12.sp, color = whiteColor)
             )
         }
     }
