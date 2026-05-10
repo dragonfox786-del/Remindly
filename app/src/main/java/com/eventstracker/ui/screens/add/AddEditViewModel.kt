@@ -6,6 +6,7 @@ import com.eventstracker.data.repository.EventRepository
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
+import com.eventstracker.notifications.ReminderScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,7 +31,8 @@ data class AddEditUiState(
 
 @HiltViewModel
 class AddEditViewModel @Inject constructor(
-    private val eventRepository: EventRepository
+    private val eventRepository: EventRepository,
+    private val reminderScheduler: ReminderScheduler
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AddEditUiState())
@@ -111,11 +113,16 @@ class AddEditViewModel @Inject constructor(
                     source = if (editingEventId != null) "manual" else "manual"
                 )
 
-                if (editingEventId != null) {
+                val eventId = if (editingEventId != null) {
                     eventRepository.updateEvent(event)
+                    editingEventId!!
                 } else {
                     eventRepository.insertEvent(event)
                 }
+
+                val savedEvent = event.copy(id = eventId)
+                reminderScheduler.scheduleReminder(savedEvent)
+                reminderScheduler.scheduleRepeatingReminder(savedEvent)
 
                 _uiState.update { it.copy(isSaving = false, isSaved = true) }
             } catch (e: Exception) {
@@ -127,6 +134,7 @@ class AddEditViewModel @Inject constructor(
     fun deleteEvent() {
         editingEventId?.let { id ->
             viewModelScope.launch {
+                reminderScheduler.cancelReminder(id)
                 eventRepository.deleteEventById(id)
                 _uiState.update { it.copy(isSaved = true) }
             }

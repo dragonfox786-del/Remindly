@@ -27,6 +27,9 @@ import com.eventstracker.ui.permissions.PermissionHelper
 @Composable
 fun SettingsScreen(
     onNavigateBack: () -> Unit,
+    onNavigateToHome: () -> Unit,
+    onNavigateToFavorites: () -> Unit,
+    onNavigateToCalendar: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -129,6 +132,34 @@ fun SettingsScreen(
                     }
                 }
             )
+        },
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    icon = { Icon(Icons.Default.Home, contentDescription = "Home") },
+                    label = { Text("Home") },
+                    selected = false,
+                    onClick = onNavigateToHome
+                )
+                NavigationBarItem(
+                    icon = { Icon(Icons.Default.Favorite, contentDescription = "Favorites") },
+                    label = { Text("Favorites") },
+                    selected = false,
+                    onClick = onNavigateToFavorites
+                )
+                NavigationBarItem(
+                    icon = { Icon(Icons.Default.CalendarMonth, contentDescription = "Calendar") },
+                    label = { Text("Calendar") },
+                    selected = false,
+                    onClick = onNavigateToCalendar
+                )
+                NavigationBarItem(
+                    icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
+                    label = { Text("Settings") },
+                    selected = true,
+                    onClick = { }
+                )
+            }
         }
     ) { paddingValues ->
         Column(

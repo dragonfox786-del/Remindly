@@ -1,6 +1,5 @@
 package com.eventstracker.ui.screens.calendar
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,8 +10,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,6 +37,9 @@ import java.util.*
 @Composable
 fun CalendarScreen(
     onNavigateBack: () -> Unit,
+    onNavigateToHome: () -> Unit,
+    onNavigateToFavorites: () -> Unit,
+    onNavigateToSettings: () -> Unit,
     onNavigateToEditEvent: (Long) -> Unit,
     viewModel: CalendarViewModel = hiltViewModel()
 ) {
@@ -50,6 +56,34 @@ fun CalendarScreen(
                     }
                 }
             )
+        },
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    icon = { Icon(Icons.Default.Home, contentDescription = "Home") },
+                    label = { Text("Home") },
+                    selected = false,
+                    onClick = onNavigateToHome
+                )
+                NavigationBarItem(
+                    icon = { Icon(Icons.Default.Favorite, contentDescription = "Favorites") },
+                    label = { Text("Favorites") },
+                    selected = false,
+                    onClick = onNavigateToFavorites
+                )
+                NavigationBarItem(
+                    icon = { Icon(Icons.Default.CalendarMonth, contentDescription = "Calendar") },
+                    label = { Text("Calendar") },
+                    selected = true,
+                    onClick = { }
+                )
+                NavigationBarItem(
+                    icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
+                    label = { Text("Settings") },
+                    selected = false,
+                    onClick = onNavigateToSettings
+                )
+            }
         }
     ) { paddingValues ->
         Column(
@@ -170,8 +204,14 @@ fun CalendarScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            val selectedCalendar = Calendar.getInstance().apply {
+                timeInMillis = uiState.selectedMonth.timeInMillis
+                set(Calendar.DAY_OF_MONTH, uiState.selectedDay)
+            }
+            val dateFormat = SimpleDateFormat("MMMM d", Locale.getDefault())
+
             Text(
-                text = "Events on ${monthFormat.format(uiState.selectedMonth.time).substringBefore(" ")} ${uiState.selectedDay}",
+                text = "Events on ${dateFormat.format(selectedCalendar.time)}",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )

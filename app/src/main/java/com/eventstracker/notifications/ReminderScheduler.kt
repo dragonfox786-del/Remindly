@@ -6,9 +6,15 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.eventstracker.domain.model.Event
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.*
+import javax.inject.Inject
+import javax.inject.Singleton
 
-class ReminderScheduler(private val context: Context) {
+@Singleton
+class ReminderScheduler @Inject constructor(
+    @ApplicationContext private val context: Context
+) {
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
