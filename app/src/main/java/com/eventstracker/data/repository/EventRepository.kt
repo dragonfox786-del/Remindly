@@ -49,4 +49,7 @@ class EventRepository @Inject constructor(
 
     suspend fun deleteAllEvents() =
         eventDao.deleteAllEvents()
+
+    suspend fun findDuplicate(title: String, date: Long): Event? =
+        eventDao.findDuplicate(title, date)?.toDomain()
 }

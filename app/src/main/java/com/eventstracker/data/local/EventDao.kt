@@ -35,4 +35,7 @@ interface EventDao {
 
     @Query("DELETE FROM events")
     suspend fun deleteAllEvents()
+
+    @Query("SELECT * FROM events WHERE title = :title AND date = :date LIMIT 1")
+    suspend fun findDuplicate(title: String, date: Long): EventEntity?
 }

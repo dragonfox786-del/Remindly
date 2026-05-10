@@ -3,6 +3,8 @@ package com.eventstracker.ui.screens.settings
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.eventstracker.data.backup.BackupManager
+import com.eventstracker.data.import.ContactsImporter
 import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.ui.permissions.PermissionHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -21,14 +23,19 @@ data class SettingsUiState(
     val isLoading: Boolean = true,
     val contactsPermissionGranted: Boolean = false,
     val calendarPermissionGranted: Boolean = false,
-    val showClearConfirmDialog: Boolean = false
+    val showClearConfirmDialog: Boolean = false,
+    val isImportingContacts: Boolean = false,
+    val importContactsResult: String? = null,
+    val exportResult: String? = null
 )
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settingsDataStore: SettingsDataStore,
     @ApplicationContext private val context: Context,
-    private val eventRepository: EventRepository
+    private val eventRepository: com.eventstracker.data.repository.EventRepository,
+    private val backupManager: BackupManager,
+    private val contactsImporter: ContactsImporter
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -94,5 +101,63 @@ class SettingsViewModel @Inject constructor(
             eventRepository.deleteAllEvents()
             _uiState.value = _uiState.value.copy(showClearConfirmDialog = false)
         }
+    }
+
+    fun exportEvents() {
+        viewModelScope.launch {
+            try {
+                val json = backupManager.exportEventsToJson()
+                _uiState.value = _uiState.value.copy(exportResult = json)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(exportResult = "Error: ${e.message}")
+            }
+        }
+    }
+
+    fun importEvents(json: String) {
+        viewModelScope.launch {
+            val result = backupManager.importEventsFromJson(json)
+            result.fold(
+                onSuccess = { count ->
+                    _uiState.value = _uiState.value.copy(
+                        exportResult = "Imported $count events"
+                    )
+                },
+                onFailure = { error ->
+                    _uiState.value = _uiState.value.copy(
+                        exportResult = "Import failed: ${error.message}"
+                    )
+                }
+            )
+        }
+    }
+
+    fun importFromContacts() {
+        _uiState.value = _uiState.value.copy(isImportingContacts = true)
+        viewModelScope.launch {
+            val result = contactsImporter.importBirthdays()
+            result.fold(
+                onSuccess = { events ->
+                    _uiState.value = _uiState.value.copy(
+                        isImportingContacts = false,
+                        importContactsResult = "Imported ${events.size} birthdays"
+                    )
+                },
+                onFailure = { error ->
+                    _uiState.value = _uiState.value.copy(
+                        isImportingContacts = false,
+                        importContactsResult = "Import failed: ${error.message}"
+                    )
+                }
+            )
+        }
+    }
+
+    fun clearImportContactsResult() {
+        _uiState.value = _uiState.value.copy(importContactsResult = null)
+    }
+
+    fun clearExportResult() {
+        _uiState.value = _uiState.value.copy(exportResult = null)
     }
 }
