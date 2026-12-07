@@ -85,7 +85,7 @@ fun FavoritesScreen(
         AlertDialog(
             onDismissRequest = { eventToDelete = null },
             title = { Text("Delete Event") },
-            text = { Text("Are you sure you want to delete \"${target.title}\"?") },
+            text = { Text("Are you sure you want to delete \"${target.displayTitle()}\"?") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -202,7 +202,7 @@ fun FavoritesScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = event.title,
+                                    text = event.displayTitle(),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -217,7 +217,7 @@ fun FavoritesScreen(
                             IconButton(onClick = { viewModel.toggleFavorite(event) }) {
                                 Icon(
                                     imageVector = Icons.Default.FavoriteBorder,
-                                    contentDescription = "Add ${event.title} to favorites",
+                                    contentDescription = "Add ${event.displayTitle()} to favorites",
                                     tint = FavoriteGold
                                 )
                             }
@@ -367,7 +367,7 @@ private fun FavoriteSpotlightCard(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = event.title,
+                        text = event.displayTitle(),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
