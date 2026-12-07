@@ -17,8 +17,8 @@ object RRuleMapper {
         if (rrule.isNullOrBlank()) return RepeatRule.NONE
 
         val parts = rrule.trim()
-            .removePrefix("RRULE:")
             .uppercase(Locale.US)
+            .removePrefix("RRULE:")
             .split(';')
             .mapNotNull { part ->
                 val idx = part.indexOf('=')
