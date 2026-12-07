@@ -1,129 +1,134 @@
 package com.eventstracker.data.contacts
 
-import android.content.ContentResolver
+import android.Manifest
 import android.content.Context
-import android.database.Cursor
+import android.content.pm.PackageManager
 import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds.Event as ContactEvent
+import androidx.core.content.ContextCompat
+import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.data.repository.EventRepository
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
+import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.notifications.ReminderScheduler
+import com.eventstracker.widgets.EventWidget
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import java.util.Calendar
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class ContactsImporter @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val eventRepository: EventRepository
+    private val eventRepository: EventRepository,
+    private val settingsDataStore: SettingsDataStore,
+    private val reminderScheduler: ReminderScheduler
 ) {
 
     suspend fun importBirthdays(): Result<List<Event>> = withContext(Dispatchers.IO) {
-        try {
-            val events = mutableListOf<Event>()
-            val contentResolver: ContentResolver = context.contentResolver
+        runCatching {
+            val permissionGranted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_CONTACTS
+            ) == PackageManager.PERMISSION_GRANTED
+
+            if (!permissionGranted) {
+                throw SecurityException("Contacts permission not granted")
+            }
+
+            val defaultHours = settingsDataStore.defaultReminderHours.first()
+            val defaultReminderType = ReminderType.entries.find { it.hours == defaultHours }
+                ?: ReminderType.DEFAULT
+            val nowMillis = System.currentTimeMillis()
+            val zoneId = ZoneId.systemDefault()
 
             val projection = arrayOf(
-                ContactsContract.Contacts._ID,
-                ContactsContract.Contacts.DISPLAY_NAME_PRIMARY,
-                ContactsContract.Contacts.HAS_PHONE_NUMBER
+                ContactsContract.Data.DISPLAY_NAME_PRIMARY,
+                ContactEvent.START_DATE
+            )
+            val selection = "${ContactsContract.Data.MIMETYPE} = ? AND ${ContactEvent.TYPE} = ?"
+            val selectionArgs = arrayOf(
+                ContactEvent.CONTENT_ITEM_TYPE,
+                ContactEvent.TYPE_BIRTHDAY.toString()
             )
 
-            val cursor: Cursor? = contentResolver.query(
-                ContactsContract.Contacts.CONTENT_URI,
+            val candidateEvents = mutableListOf<Event>()
+            val resolver = context.contentResolver
+
+            resolver.query(
+                ContactsContract.Data.CONTENT_URI,
                 projection,
-                null,
-                null,
+                selection,
+                selectionArgs,
                 null
-            )
+            )?.use { cursor ->
+                val nameIndex = cursor.getColumnIndexOrThrow(ContactsContract.Data.DISPLAY_NAME_PRIMARY)
+                val dateIndex = cursor.getColumnIndexOrThrow(ContactEvent.START_DATE)
 
-            cursor?.use {
-                while (it.moveToNext()) {
-                    val contactId = it.getString(it.getColumnIndexOrThrow(ContactsContract.Contacts._ID))
-                    val contactName = it.getString(it.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY))
-
+                while (cursor.moveToNext()) {
+                    val contactName = cursor.getString(nameIndex)?.trim()
                     if (contactName.isNullOrBlank()) continue
 
-                    val birthday = getContactBirthday(contentResolver, contactId)
-                    if (birthday != null) {
-                        val eventDate = adjustBirthdayForCurrentYear(birthday)
-                        if (eventDate > System.currentTimeMillis()) {
-                            val event = Event(
-                                title = contactName,
-                                category = EventCategory.BIRTHDAY,
-                                date = eventDate,
-                                notes = "Imported from contacts",
-                                isFavorite = false,
-                                reminderType = ReminderType.DEFAULT,
-                                source = "contacts"
-                            )
-                            events.add(event)
-                        }
+                    val rawStartDate = cursor.getString(dateIndex)
+                    if (rawStartDate.isNullOrBlank()) continue
+
+                    val parsedDate = EventDateUtils.parseContactBirthday(rawStartDate) ?: continue
+                    val eventDate = EventDateUtils.nextBirthdayMillis(
+                        parsed = parsedDate,
+                        nowMillis = nowMillis,
+                        zoneId = zoneId
+                    )
+
+                    candidateEvents.add(
+                        Event(
+                            title = contactName,
+                            category = EventCategory.BIRTHDAY,
+                            date = eventDate,
+                            notes = "Imported from contacts",
+                            isFavorite = false,
+                            reminderType = defaultReminderType,
+                            source = "contacts"
+                        )
+                    )
+                }
+            }
+
+            val newEvents = mutableListOf<Event>()
+            for (event in candidateEvents) {
+                val existing = eventRepository.findDuplicate(event.title, event.date, event.category)
+                if (existing != null) continue
+
+                val candidateDate = EventDateUtils.toLocalDate(event.date, zoneId)
+                val duplicateInBatch = newEvents.any { accepted ->
+                    if (!accepted.title.trim().equals(event.title.trim(), ignoreCase = true)) {
+                        false
+                    } else {
+                        val acceptedDate = EventDateUtils.toLocalDate(accepted.date, zoneId)
+                        acceptedDate.month == candidateDate.month &&
+                            acceptedDate.dayOfMonth == candidateDate.dayOfMonth
                     }
                 }
-            }
-
-            events.forEach { event ->
-                val existing = eventRepository.findDuplicate(event.title, event.date)
-                if (existing == null) {
-                    eventRepository.insertEvent(event)
+                if (!duplicateInBatch) {
+                    newEvents.add(event)
                 }
             }
 
-            Result.success(events)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    private fun getContactBirthday(contentResolver: ContentResolver, contactId: String): String? {
-        val birthdayCursor = contentResolver.query(
-            ContactsContract.Data.CONTENT_URI,
-            arrayOf(ContactsContract.CommonDataKinds.Event.START_DATE),
-            "${ContactsContract.Data.CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ? AND ${ContactsContract.CommonDataKinds.Event.TYPE} = ?",
-            arrayOf(contactId, ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE, ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString()),
-            null
-        )
-
-        birthdayCursor?.use {
-            if (it.moveToFirst()) {
-                return it.getString(it.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Event.START_DATE))
+            if (newEvents.isEmpty()) {
+                return@runCatching emptyList()
             }
-        }
-        return null
-    }
 
-    private fun adjustBirthdayForCurrentYear(birthday: String): Long {
-        return try {
-            val parts = birthday.split("-")
-            when {
-                parts.size == 3 -> {
-                    val calendar = Calendar.getInstance()
-                    calendar.set(Calendar.YEAR, calendar.get(Calendar.YEAR))
-                    calendar.set(Calendar.MONTH, parts[1].toInt() - 1)
-                    calendar.set(Calendar.DAY_OF_MONTH, parts[2].toInt())
-                    calendar.set(Calendar.HOUR_OF_DAY, 9)
-                    calendar.set(Calendar.MINUTE, 0)
-                    calendar.set(Calendar.SECOND, 0)
-                    calendar.timeInMillis
-                }
-                parts.size == 2 -> {
-                    val calendar = Calendar.getInstance()
-                    calendar.set(Calendar.MONTH, parts[0].toInt() - 1)
-                    calendar.set(Calendar.DAY_OF_MONTH, parts[1].toInt())
-                    calendar.set(Calendar.YEAR, calendar.get(Calendar.YEAR))
-                    calendar.set(Calendar.HOUR_OF_DAY, 9)
-                    calendar.set(Calendar.MINUTE, 0)
-                    calendar.set(Calendar.SECOND, 0)
-                    calendar.timeInMillis
-                }
-                else -> 0L
-            }
-        } catch (e: Exception) {
-            0L
+            val insertedIds = eventRepository.insertEvents(newEvents)
+            val insertedEvents = newEvents.zip(insertedIds) { event, id -> event.copy(id = id) }
+
+            reminderScheduler.rescheduleAll(insertedEvents)
+            EventWidget.updateAllWidgets(context)
+
+            insertedEvents
         }
     }
 }

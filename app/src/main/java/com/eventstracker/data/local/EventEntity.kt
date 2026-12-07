@@ -1,12 +1,20 @@
 package com.eventstracker.data.local
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
 
-@Entity(tableName = "events")
+@Entity(
+    tableName = "events",
+    indices = [
+        Index(value = ["date"]),
+        Index(value = ["isFavorite"]),
+        Index(value = ["title", "date"])
+    ]
+)
 data class EventEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,

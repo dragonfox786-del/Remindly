@@ -12,12 +12,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.eventstracker.data.local.SettingsDataStore
-import com.eventstracker.data.local.dataStore
 
 private val DarkColorScheme = darkColorScheme(
     primary = PrimaryDark,
@@ -37,21 +36,31 @@ private val LightColorScheme = lightColorScheme(
 
 @Composable
 fun RemindlyTheme(
+    themeMode: String? = null,
+    dynamicColor: Boolean? = null,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val settingsDataStore = SettingsDataStore(context)
-    val theme by settingsDataStore.theme.collectAsState(initial = "System")
-    val dynamicColor = theme == "System"
+    val resolvedTheme = if (themeMode != null) {
+        themeMode
+    } else {
+        val settingsDataStore = remember(context.applicationContext) {
+            SettingsDataStore(context.applicationContext)
+        }
+        val collectedTheme by settingsDataStore.theme.collectAsState(initial = "System")
+        collectedTheme
+    }
 
-    val darkTheme = when (theme) {
+    val useDynamicColor = dynamicColor ?: (resolvedTheme == "System")
+
+    val darkTheme = when (resolvedTheme) {
         "Dark" -> true
         "Light" -> false
         else -> isSystemInDarkTheme()
     }
 
     val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         darkTheme -> DarkColorScheme
@@ -61,8 +70,7 @@ fun RemindlyTheme(
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as Activity).window
-            window.statusBarColor = colorScheme.primary.toArgb()
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
             WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
         }
     }

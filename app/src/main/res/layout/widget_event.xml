@@ -3,20 +3,32 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
+    android:gravity="center"
     android:padding="16dp"
-    android:background="@android:color/white">
+    android:background="#6750A4">
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="🎉 Remindly"
-        android:textSize="18sp"
-        android:textStyle="bold" />
+        android:text="🎉"
+        android:textSize="32sp"
+        android:textColor="@android:color/white" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="@string/app_name"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:textColor="@android:color/white" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
         android:text="Tap to open"
-        android:textSize="12sp" />
+        android:textSize="12sp"
+        android:textColor="@android:color/white" />
 
 </LinearLayout>

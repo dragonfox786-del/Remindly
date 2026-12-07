@@ -1,11 +1,14 @@
 package com.eventstracker.ui.screens.add
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -14,8 +17,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
-import java.text.SimpleDateFormat
-import java.util.*
+import com.eventstracker.domain.util.EventDateUtils
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,6 +31,7 @@ fun AddEditEventScreen(
     val uiState by viewModel.uiState.collectAsState()
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.getDefault()) }
 
     LaunchedEffect(eventId) {
         viewModel.loadEvent(eventId)
@@ -63,14 +68,18 @@ fun AddEditEventScreen(
 
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = uiState.date
+            initialSelectedDateMillis = EventDateUtils.localEventMillisToDatePickerUtcMillis(uiState.date)
         )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        datePickerState.selectedDateMillis?.let { viewModel.updateDate(it) }
+                        datePickerState.selectedDateMillis?.let { selectedUtcMillis ->
+                            viewModel.updateDate(
+                                EventDateUtils.datePickerUtcMillisToLocalEventMillis(selectedUtcMillis)
+                            )
+                        }
                         showDatePicker = false
                     }
                 ) {
@@ -120,6 +129,10 @@ fun AddEditEventScreen(
                 CircularProgressIndicator()
             }
         } else {
+            val formattedDate = remember(uiState.date) {
+                EventDateUtils.toLocalDate(uiState.date).format(dateFormatter)
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -128,6 +141,22 @@ fun AddEditEventScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
+                if (uiState.error != null && uiState.title.isNotBlank()) {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = uiState.error!!,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+
                 OutlinedTextField(
                     value = uiState.title,
                     onValueChange = { viewModel.updateTitle(it) },
@@ -172,8 +201,7 @@ fun AddEditEventScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
-                                .format(Date(uiState.date)),
+                            text = formattedDate,
                             style = MaterialTheme.typography.bodyLarge
                         )
                         Icon(Icons.Default.CalendarMonth, contentDescription = null)
@@ -196,7 +224,10 @@ fun AddEditEventScreen(
                 Column {
                     ReminderType.entries.forEach { reminder ->
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.updateReminderType(reminder) }
+                                .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(

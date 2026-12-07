@@ -5,91 +5,133 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.domain.model.Event
+import com.eventstracker.domain.model.ReminderType
+import com.eventstracker.domain.util.EventDateUtils
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.util.*
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class ReminderScheduler @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val settingsDataStore: SettingsDataStore
 ) {
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-    fun scheduleReminder(event: Event) {
+    suspend fun scheduleReminder(event: Event) {
         cancelReminder(event.id)
 
-        val reminderTime = event.date - (event.reminderType.hours * 3600000L)
+        if (!settingsDataStore.notificationsEnabled.first()) return
 
-        if (reminderTime <= System.currentTimeMillis()) return
+        val now = System.currentTimeMillis()
+        val occurrenceMillis = EventDateUtils.nextOccurrenceMillis(event, now)
+        if (!EventDateUtils.isAnnualRecurring(event.category) && occurrenceMillis <= now) return
 
-        val intent = Intent(context, ReminderReceiver::class.java).apply {
-            putExtra("event_id", event.id)
-            putExtra("event_title", event.title)
-            putExtra("event_category", event.category.name)
+        if (event.reminderType == ReminderType.DEFAULT) {
+            val trigger = occurrenceMillis - (24 * 3600000L)
+            when {
+                trigger > now -> {
+                    scheduleAlarmForEvent(
+                        event = event,
+                        triggerTime = trigger,
+                        occurrenceMillis = occurrenceMillis,
+                        isRepeating = false
+                    )
+                }
+                occurrenceMillis > now -> {
+                    scheduleAlarmForEvent(
+                        event = event,
+                        triggerTime = occurrenceMillis,
+                        occurrenceMillis = occurrenceMillis,
+                        isRepeating = false
+                    )
+                }
+            }
+        } else {
+            val interval = event.reminderType.hours * 3600000L
+            if (interval <= 0L) return
+
+            val windowStart = occurrenceMillis - (24 * 3600000L)
+            var trigger = windowStart
+            while (trigger <= now) {
+                trigger += interval
+            }
+
+            if (trigger <= occurrenceMillis) {
+                scheduleAlarmForEvent(
+                    event = event,
+                    triggerTime = trigger,
+                    occurrenceMillis = occurrenceMillis,
+                    isRepeating = true
+                )
+            }
         }
-
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            event.id.toInt(),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        scheduleExactAlarm(pendingIntent, reminderTime)
     }
 
-    fun scheduleRepeatingReminder(event: Event) {
-        if (event.reminderType.hours >= 24) return
-
-        val interval = event.reminderType.hours * 3600000L
-        var nextTrigger = event.date - interval
-
-        while (nextTrigger <= System.currentTimeMillis()) {
-            nextTrigger += interval
+    suspend fun rescheduleAll(events: List<Event>) {
+        if (!settingsDataStore.notificationsEnabled.first()) {
+            cancelAll(events)
+            return
         }
-
-        val intent = Intent(context, ReminderReceiver::class.java).apply {
-            putExtra("event_id", event.id)
-            putExtra("event_title", event.title)
-            putExtra("event_category", event.category.name)
+        events.forEach { event ->
+            scheduleReminder(event)
         }
+    }
 
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            event.id.toInt() + 10000,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        alarmManager.setRepeating(
-            AlarmManager.RTC_WAKEUP,
-            nextTrigger,
-            interval,
-            pendingIntent
-        )
+    suspend fun cancelAll(events: List<Event>) {
+        events.forEach { event ->
+            cancelReminder(event.id)
+        }
     }
 
     fun cancelReminder(eventId: Long) {
-        val intent = Intent(context, ReminderReceiver::class.java)
+        listOf(false, true).forEach { isRepeating ->
+            val intent = Intent(context, ReminderReceiver::class.java)
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                requestCodeFor(eventId, isRepeating),
+                intent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            pendingIntent?.let {
+                alarmManager.cancel(it)
+                it.cancel()
+            }
+        }
+    }
+
+    private fun scheduleAlarmForEvent(
+        event: Event,
+        triggerTime: Long,
+        occurrenceMillis: Long,
+        isRepeating: Boolean
+    ) {
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            putExtra("event_id", event.id)
+            putExtra("event_title", event.title)
+            putExtra("event_category", event.category.name)
+            putExtra("occurrence_millis", occurrenceMillis)
+            if (isRepeating) {
+                putExtra("is_interval", true)
+            }
+        }
+
         val pendingIntent = PendingIntent.getBroadcast(
             context,
-            eventId.toInt(),
+            requestCodeFor(event.id, isRepeating),
             intent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        pendingIntent?.let { alarmManager.cancel(it) }
 
-        val repeatingIntent = Intent(context, ReminderReceiver::class.java)
-        val repeatingPendingIntent = PendingIntent.getBroadcast(
-            context,
-            eventId.toInt() + 10000,
-            repeatingIntent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        )
-        repeatingPendingIntent?.let { alarmManager.cancel(it) }
+        scheduleExactAlarm(pendingIntent, triggerTime)
+    }
+
+    private fun requestCodeFor(eventId: Long, isRepeating: Boolean): Int {
+        return (eventId.hashCode() * 31) + if (isRepeating) 1 else 0
     }
 
     private fun scheduleExactAlarm(pendingIntent: PendingIntent, triggerTime: Long) {

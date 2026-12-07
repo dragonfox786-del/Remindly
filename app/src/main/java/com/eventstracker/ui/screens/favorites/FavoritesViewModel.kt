@@ -1,10 +1,14 @@
 package com.eventstracker.ui.screens.favorites
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.eventstracker.data.repository.EventRepository
 import com.eventstracker.domain.model.Event
+import com.eventstracker.notifications.ReminderScheduler
+import com.eventstracker.widgets.EventWidget
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,7 +23,9 @@ data class FavoritesUiState(
 
 @HiltViewModel
 class FavoritesViewModel @Inject constructor(
-    private val eventRepository: EventRepository
+    private val eventRepository: EventRepository,
+    private val reminderScheduler: ReminderScheduler,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FavoritesUiState())
@@ -42,12 +48,15 @@ class FavoritesViewModel @Inject constructor(
     fun toggleFavorite(event: Event) {
         viewModelScope.launch {
             eventRepository.updateEvent(event.copy(isFavorite = !event.isFavorite))
+            EventWidget.updateAllWidgets(context)
         }
     }
 
     fun deleteEvent(event: Event) {
         viewModelScope.launch {
+            reminderScheduler.cancelReminder(event.id)
             eventRepository.deleteEvent(event)
+            EventWidget.updateAllWidgets(context)
         }
     }
 }

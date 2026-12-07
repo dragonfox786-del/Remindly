@@ -1,24 +1,31 @@
 package com.eventstracker.ui.screens.add
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.data.repository.EventRepository
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
+import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.notifications.ReminderScheduler
+import com.eventstracker.widgets.EventWidget
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import javax.inject.Inject
 
 data class AddEditUiState(
     val title: String = "",
     val category: EventCategory = EventCategory.BIRTHDAY,
-    val date: Long = System.currentTimeMillis(),
+    val date: Long = EventDateUtils.toLocalEventMillis(LocalDate.now()),
     val notes: String = "",
     val isFavorite: Boolean = false,
     val reminderType: ReminderType = ReminderType.DEFAULT,
@@ -32,23 +39,44 @@ data class AddEditUiState(
 @HiltViewModel
 class AddEditViewModel @Inject constructor(
     private val eventRepository: EventRepository,
-    private val reminderScheduler: ReminderScheduler
+    private val reminderScheduler: ReminderScheduler,
+    private val settingsDataStore: SettingsDataStore,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AddEditUiState())
     val uiState: StateFlow<AddEditUiState> = _uiState.asStateFlow()
 
     private var editingEventId: Long? = null
+    private var loadedEvent: Event? = null
+    private var isInitialized: Boolean = false
 
     fun loadEvent(eventId: Long?) {
-        if (eventId == null) return
+        if (eventId == null || eventId <= 0L) {
+            if (isInitialized) return
+            isInitialized = true
+            viewModelScope.launch {
+                val defaultHours = settingsDataStore.defaultReminderHours.first()
+                _uiState.update {
+                    it.copy(
+                        reminderType = ReminderType.fromHours(defaultHours),
+                        isEditing = false,
+                        isLoading = false
+                    )
+                }
+            }
+            return
+        }
 
+        if (isInitialized && editingEventId == eventId) return
+        isInitialized = true
         editingEventId = eventId
-        _uiState.update { it.copy(isLoading = true, isEditing = true) }
+        _uiState.update { it.copy(isLoading = true, isEditing = true, error = null) }
 
         viewModelScope.launch {
             val event = eventRepository.getEventById(eventId)
             if (event != null) {
+                loadedEvent = event
                 _uiState.update {
                     it.copy(
                         title = event.title,
@@ -98,31 +126,47 @@ class AddEditViewModel @Inject constructor(
             return
         }
 
-        _uiState.update { it.copy(isSaving = true) }
+        if (editingEventId != null && loadedEvent == null) {
+            _uiState.update { it.copy(error = "Event not found") }
+            return
+        }
+
+        _uiState.update { it.copy(isSaving = true, error = null) }
 
         viewModelScope.launch {
             try {
-                val event = Event(
-                    id = editingEventId ?: 0,
-                    title = state.title.trim(),
-                    category = state.category,
-                    date = state.date,
-                    notes = state.notes.trim(),
-                    isFavorite = state.isFavorite,
-                    reminderType = state.reminderType,
-                    source = if (editingEventId != null) "manual" else "manual"
-                )
+                val existing = loadedEvent
+                val event = if (existing != null) {
+                    existing.copy(
+                        title = state.title.trim(),
+                        category = state.category,
+                        date = state.date,
+                        notes = state.notes.trim(),
+                        isFavorite = state.isFavorite,
+                        reminderType = state.reminderType
+                    )
+                } else {
+                    Event(
+                        title = state.title.trim(),
+                        category = state.category,
+                        date = state.date,
+                        notes = state.notes.trim(),
+                        isFavorite = state.isFavorite,
+                        reminderType = state.reminderType,
+                        source = "manual"
+                    )
+                }
 
-                val eventId = if (editingEventId != null) {
+                val savedId = if (existing != null) {
                     eventRepository.updateEvent(event)
-                    editingEventId!!
+                    existing.id
                 } else {
                     eventRepository.insertEvent(event)
                 }
 
-                val savedEvent = event.copy(id = eventId)
+                val savedEvent = event.copy(id = savedId)
                 reminderScheduler.scheduleReminder(savedEvent)
-                reminderScheduler.scheduleRepeatingReminder(savedEvent)
+                EventWidget.updateAllWidgets(context)
 
                 _uiState.update { it.copy(isSaving = false, isSaved = true) }
             } catch (e: Exception) {
@@ -136,6 +180,7 @@ class AddEditViewModel @Inject constructor(
             viewModelScope.launch {
                 reminderScheduler.cancelReminder(id)
                 eventRepository.deleteEventById(id)
+                EventWidget.updateAllWidgets(context)
                 _uiState.update { it.copy(isSaved = true) }
             }
         }

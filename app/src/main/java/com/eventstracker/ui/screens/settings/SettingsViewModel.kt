@@ -6,13 +6,18 @@ import androidx.lifecycle.viewModelScope
 import com.eventstracker.data.backup.BackupManager
 import com.eventstracker.data.contacts.ContactsImporter
 import com.eventstracker.data.local.SettingsDataStore
+import com.eventstracker.data.repository.EventRepository
+import com.eventstracker.notifications.ReminderScheduler
 import com.eventstracker.ui.permissions.PermissionHelper
+import com.eventstracker.widgets.EventWidget
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -22,7 +27,8 @@ data class SettingsUiState(
     val theme: String = "System",
     val isLoading: Boolean = true,
     val contactsPermissionGranted: Boolean = false,
-    val calendarPermissionGranted: Boolean = false,
+    val notificationPermissionGranted: Boolean = false,
+    val exactAlarmGranted: Boolean = false,
     val showClearConfirmDialog: Boolean = false,
     val isImportingContacts: Boolean = false,
     val importContactsResult: String? = null,
@@ -33,32 +39,62 @@ data class SettingsUiState(
 class SettingsViewModel @Inject constructor(
     private val settingsDataStore: SettingsDataStore,
     @ApplicationContext private val context: Context,
-    private val eventRepository: com.eventstracker.data.repository.EventRepository,
+    private val eventRepository: EventRepository,
     private val backupManager: BackupManager,
-    private val contactsImporter: ContactsImporter
+    private val contactsImporter: ContactsImporter,
+    private val reminderScheduler: ReminderScheduler
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(SettingsUiState())
-    val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+    private data class TransientSettingsState(
+        val contactsPermissionGranted: Boolean,
+        val notificationPermissionGranted: Boolean,
+        val exactAlarmGranted: Boolean,
+        val showClearConfirmDialog: Boolean = false,
+        val isImportingContacts: Boolean = false,
+        val importContactsResult: String? = null,
+        val exportResult: String? = null
+    )
 
-    init {
-        viewModelScope.launch {
-            combine(
-                settingsDataStore.theme,
-                settingsDataStore.notificationsEnabled,
-                settingsDataStore.defaultReminderHours
-            ) { theme, notificationsEnabled, defaultReminderHours ->
-                SettingsUiState(
-                    theme = theme,
-                    notificationsEnabled = notificationsEnabled,
-                    defaultReminderHours = defaultReminderHours,
-                    isLoading = false,
-                    contactsPermissionGranted = PermissionHelper.hasContactsPermission(context),
-                    calendarPermissionGranted = PermissionHelper.hasCalendarPermission(context)
-                )
-            }.collect { state ->
-                _uiState.value = state
-            }
+    private val _transientState = MutableStateFlow(
+        TransientSettingsState(
+            contactsPermissionGranted = PermissionHelper.hasContactsPermission(context),
+            notificationPermissionGranted = PermissionHelper.hasNotificationPermission(context),
+            exactAlarmGranted = PermissionHelper.canScheduleExactAlarms(context)
+        )
+    )
+
+    val uiState: StateFlow<SettingsUiState> = combine(
+        settingsDataStore.theme,
+        settingsDataStore.notificationsEnabled,
+        settingsDataStore.defaultReminderHours,
+        _transientState
+    ) { theme, notificationsEnabled, defaultReminderHours, transient ->
+        SettingsUiState(
+            theme = theme,
+            notificationsEnabled = notificationsEnabled,
+            defaultReminderHours = defaultReminderHours,
+            isLoading = false,
+            contactsPermissionGranted = transient.contactsPermissionGranted,
+            notificationPermissionGranted = transient.notificationPermissionGranted,
+            exactAlarmGranted = transient.exactAlarmGranted,
+            showClearConfirmDialog = transient.showClearConfirmDialog,
+            isImportingContacts = transient.isImportingContacts,
+            importContactsResult = transient.importContactsResult,
+            exportResult = transient.exportResult
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = SettingsUiState()
+    )
+
+    fun refreshPermissions() {
+        _transientState.update {
+            it.copy(
+                contactsPermissionGranted = PermissionHelper.hasContactsPermission(context),
+                notificationPermissionGranted = PermissionHelper.hasNotificationPermission(context),
+                exactAlarmGranted = PermissionHelper.canScheduleExactAlarms(context)
+            )
         }
     }
 
@@ -71,6 +107,12 @@ class SettingsViewModel @Inject constructor(
     fun toggleNotifications(enabled: Boolean) {
         viewModelScope.launch {
             settingsDataStore.setNotificationsEnabled(enabled)
+            val events = eventRepository.getAllEventsOnce()
+            if (enabled) {
+                reminderScheduler.rescheduleAll(events)
+            } else {
+                reminderScheduler.cancelAll(events)
+            }
         }
     }
 
@@ -81,36 +123,40 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setContactsPermissionGranted(granted: Boolean) {
-        _uiState.value = _uiState.value.copy(contactsPermissionGranted = granted)
-    }
-
-    fun setCalendarPermissionGranted(granted: Boolean) {
-        _uiState.value = _uiState.value.copy(calendarPermissionGranted = granted)
+        _transientState.update { it.copy(contactsPermissionGranted = granted) }
     }
 
     fun showClearConfirmDialog() {
-        _uiState.value = _uiState.value.copy(showClearConfirmDialog = true)
+        _transientState.update { it.copy(showClearConfirmDialog = true) }
     }
 
     fun dismissClearConfirmDialog() {
-        _uiState.value = _uiState.value.copy(showClearConfirmDialog = false)
+        _transientState.update { it.copy(showClearConfirmDialog = false) }
     }
 
     fun clearAllEvents() {
         viewModelScope.launch {
+            val events = eventRepository.getAllEventsOnce()
+            reminderScheduler.cancelAll(events)
             eventRepository.deleteAllEvents()
-            _uiState.value = _uiState.value.copy(showClearConfirmDialog = false)
+            EventWidget.updateAllWidgets(context)
+            _transientState.update { it.copy(showClearConfirmDialog = false) }
         }
     }
 
     fun exportEventsToFile() {
         viewModelScope.launch {
-            try {
-                val fileName = backupManager.exportEventsToFile(context)
-                _uiState.value = _uiState.value.copy(exportResult = fileName)
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(exportResult = "Error: ${e.message}")
-            }
+            val result = backupManager.exportEventsToFile()
+            result.fold(
+                onSuccess = { pathMessage ->
+                    _transientState.update { it.copy(exportResult = pathMessage) }
+                },
+                onFailure = { error ->
+                    _transientState.update {
+                        it.copy(exportResult = "Export failed: ${error.message}")
+                    }
+                }
+            )
         }
     }
 
@@ -119,45 +165,49 @@ class SettingsViewModel @Inject constructor(
             val result = backupManager.importEventsFromJson(json)
             result.fold(
                 onSuccess = { count ->
-                    _uiState.value = _uiState.value.copy(
-                        exportResult = "Imported $count events"
-                    )
+                    _transientState.update {
+                        it.copy(exportResult = "Imported $count events")
+                    }
                 },
                 onFailure = { error ->
-                    _uiState.value = _uiState.value.copy(
-                        exportResult = "Import failed: ${error.message}"
-                    )
+                    _transientState.update {
+                        it.copy(exportResult = "Import failed: ${error.message}")
+                    }
                 }
             )
         }
     }
 
     fun importFromContacts() {
-        _uiState.value = _uiState.value.copy(isImportingContacts = true)
+        _transientState.update { it.copy(isImportingContacts = true) }
         viewModelScope.launch {
             val result = contactsImporter.importBirthdays()
             result.fold(
                 onSuccess = { events ->
-                    _uiState.value = _uiState.value.copy(
-                        isImportingContacts = false,
-                        importContactsResult = "Imported ${events.size} birthdays"
-                    )
+                    _transientState.update {
+                        it.copy(
+                            isImportingContacts = false,
+                            importContactsResult = "Imported ${events.size} birthdays"
+                        )
+                    }
                 },
                 onFailure = { error ->
-                    _uiState.value = _uiState.value.copy(
-                        isImportingContacts = false,
-                        importContactsResult = "Import failed: ${error.message}"
-                    )
+                    _transientState.update {
+                        it.copy(
+                            isImportingContacts = false,
+                            importContactsResult = "Import failed: ${error.message}"
+                        )
+                    }
                 }
             )
         }
     }
 
     fun clearImportContactsResult() {
-        _uiState.value = _uiState.value.copy(importContactsResult = null)
+        _transientState.update { it.copy(importContactsResult = null) }
     }
 
     fun clearExportResult() {
-        _uiState.value = _uiState.value.copy(exportResult = null)
+        _transientState.update { it.copy(exportResult = null) }
     }
 }

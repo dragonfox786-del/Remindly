@@ -2,12 +2,14 @@ package com.eventstracker.data.local
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
 
 @Database(
     entities = [EventEntity::class],
-    version = 1,
-    exportSchema = false
+    version = 2,
+    exportSchema = true
 )
+@TypeConverters(EventConverters::class)
 abstract class RemindlyDatabase : RoomDatabase() {
     abstract fun eventDao(): EventDao
 

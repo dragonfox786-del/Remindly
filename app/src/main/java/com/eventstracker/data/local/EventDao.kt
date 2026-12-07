@@ -9,6 +9,9 @@ interface EventDao {
     @Query("SELECT * FROM events ORDER BY date ASC")
     fun getAllEvents(): Flow<List<EventEntity>>
 
+    @Query("SELECT * FROM events ORDER BY date ASC")
+    suspend fun getAllEventsOnce(): List<EventEntity>
+
     @Query("SELECT * FROM events WHERE isFavorite = 1 ORDER BY date ASC")
     fun getFavoriteEvents(): Flow<List<EventEntity>>
 
@@ -24,6 +27,13 @@ interface EventDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertEvent(event: EventEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertEvents(events: List<EventEntity>): List<Long>
+
+    @Transaction
+    suspend fun insertEventsInTransaction(events: List<EventEntity>): List<Long> =
+        insertEvents(events)
+
     @Update
     suspend fun updateEvent(event: EventEntity)
 
@@ -38,4 +48,7 @@ interface EventDao {
 
     @Query("SELECT * FROM events WHERE title = :title AND date = :date LIMIT 1")
     suspend fun findDuplicate(title: String, date: Long): EventEntity?
+
+    @Query("SELECT * FROM events WHERE LOWER(TRIM(title)) = LOWER(TRIM(:title))")
+    suspend fun findByNormalizedTitle(title: String): List<EventEntity>
 }

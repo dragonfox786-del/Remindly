@@ -1,10 +1,5 @@
 package com.eventstracker.ui.screens.settings
 
-import android.Manifest
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -12,21 +7,26 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.eventstracker.ui.components.BottomNavigationBar
+import com.eventstracker.ui.navigation.Screen
 import com.eventstracker.ui.permissions.PermissionHelper
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    onNavigateBack: () -> Unit,
     onNavigateToHome: () -> Unit,
     onNavigateToFavorites: () -> Unit,
     onNavigateToCalendar: () -> Unit,
@@ -34,19 +34,71 @@ fun SettingsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
     var showThemeDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var importJson by remember { mutableStateOf("") }
+    var notificationDeniedOnce by rememberSaveable { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshPermissions()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(uiState.exportResult) {
+        uiState.exportResult?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            viewModel.clearExportResult()
+        }
+    }
+
+    LaunchedEffect(uiState.importContactsResult) {
+        uiState.importContactsResult?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            viewModel.clearImportContactsResult()
+        }
+    }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri?.let {
-            context.contentResolver.openInputStream(it)?.use { inputStream ->
-                importJson = inputStream.bufferedReader().readText()
+            runCatching {
+                context.contentResolver.openInputStream(it)?.use { inputStream ->
+                    inputStream.bufferedReader().readText()
+                }
+            }.getOrNull()?.let { content ->
+                importJson = content
                 showImportDialog = true
             }
+        }
+    }
+
+    val contactsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        viewModel.setContactsPermissionGranted(isGranted)
+        if (isGranted) {
+            viewModel.importFromContacts()
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        viewModel.refreshPermissions()
+        if (!isGranted) {
+            notificationDeniedOnce = true
         }
     }
 
@@ -83,7 +135,9 @@ fun SettingsScreen(
                     Text("Load a backup JSON file to import events:")
                     Spacer(modifier = Modifier.height(16.dp))
                     OutlinedButton(
-                        onClick = { filePickerLauncher.launch(arrayOf("application/json")) },
+                        onClick = {
+                            filePickerLauncher.launch(arrayOf("application/json", "text/plain"))
+                        },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Default.FolderOpen, contentDescription = null)
@@ -123,30 +177,6 @@ fun SettingsScreen(
         )
     }
 
-    // Show snackbar for export result
-    LaunchedEffect(uiState.exportResult) {
-        uiState.exportResult?.let {
-            // Result shown in snackbar
-        }
-    }
-
-    val contactsPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) {
-            viewModel.setContactsPermissionGranted(true)
-            viewModel.importFromContacts()
-        }
-    }
-
-    val calendarPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) {
-            viewModel.setCalendarPermissionGranted(true)
-        }
-    }
-
     if (showThemeDialog) {
         AlertDialog(
             onDismissRequest = { showThemeDialog = false },
@@ -157,6 +187,10 @@ fun SettingsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clickable {
+                                    viewModel.updateTheme(theme)
+                                    showThemeDialog = false
+                                }
                                 .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -187,10 +221,14 @@ fun SettingsScreen(
             title = { Text("Default Reminder") },
             text = {
                 Column {
-                    listOf(24, 12, 6, 3, 1).forEach { hours ->
+                    listOf(24, 12, 6, 3, 2).forEach { hours ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clickable {
+                                    viewModel.updateDefaultReminder(hours)
+                                    showReminderDialog = false
+                                }
                                 .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -202,8 +240,10 @@ fun SettingsScreen(
                                 }
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(if (hours == 24) "24 hours before"
-                            else "$hours hours before")
+                            Text(
+                                if (hours == 1) "1 hour before"
+                                else "$hours hours before"
+                            )
                         }
                     }
                 }
@@ -219,41 +259,18 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("⚙ Settings") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
+                title = { Text("⚙ Settings") }
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    icon = { Icon(Icons.Default.Home, contentDescription = "Home") },
-                    label = { Text("Home") },
-                    selected = false,
-                    onClick = onNavigateToHome
-                )
-                NavigationBarItem(
-                    icon = { Icon(Icons.Default.Favorite, contentDescription = "Favorites") },
-                    label = { Text("Favorites") },
-                    selected = false,
-                    onClick = onNavigateToFavorites
-                )
-                NavigationBarItem(
-                    icon = { Icon(Icons.Default.CalendarMonth, contentDescription = "Calendar") },
-                    label = { Text("Calendar") },
-                    selected = false,
-                    onClick = onNavigateToCalendar
-                )
-                NavigationBarItem(
-                    icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
-                    label = { Text("Settings") },
-                    selected = true,
-                    onClick = { }
-                )
-            }
+            BottomNavigationBar(
+                currentRoute = Screen.Settings.route,
+                onNavigateToHome = onNavigateToHome,
+                onNavigateToFavorites = onNavigateToFavorites,
+                onNavigateToCalendar = onNavigateToCalendar,
+                onNavigateToSettings = { }
+            )
         }
     ) { paddingValues ->
         Column(
@@ -322,7 +339,7 @@ fun SettingsScreen(
                         if (uiState.contactsPermissionGranted) {
                             viewModel.importFromContacts()
                         } else {
-                            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                            contactsPermissionLauncher.launch(PermissionHelper.contactsPermission)
                         }
                     },
                     trailing = {
@@ -341,18 +358,39 @@ fun SettingsScreen(
                     }
                 )
                 SettingsItem(
-                    icon = Icons.Default.CalendarMonth,
-                    title = "Calendar",
-                    subtitle = if (uiState.calendarPermissionGranted) "Allowed" else "Allow access to sync events",
+                    icon = Icons.Default.NotificationsActive,
+                    title = "Notification Permission",
+                    subtitle = if (uiState.notificationPermissionGranted) "Allowed" else "Allow posting reminder notifications",
                     onClick = {
-                        if (uiState.calendarPermissionGranted) {
-                            openAppSettings(context)
+                        val permission = PermissionHelper.notificationPermission
+                        if (!uiState.notificationPermissionGranted &&
+                            permission != null &&
+                            !notificationDeniedOnce
+                        ) {
+                            notificationPermissionLauncher.launch(permission)
                         } else {
-                            calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                            context.startActivity(PermissionHelper.createAppSettingsIntent(context))
                         }
                     },
                     trailing = {
-                        if (!uiState.calendarPermissionGranted) {
+                        if (!uiState.notificationPermissionGranted) {
+                            Text(
+                                text = "Tap to allow",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                )
+                SettingsItem(
+                    icon = Icons.Default.AlarmOn,
+                    title = "Exact Alarms",
+                    subtitle = if (uiState.exactAlarmGranted) "Allowed" else "Allow exact timing for reminders",
+                    onClick = {
+                        context.startActivity(PermissionHelper.createExactAlarmSettingsIntent(context))
+                    },
+                    trailing = {
+                        if (!uiState.exactAlarmGranted) {
                             Text(
                                 text = "Tap to allow",
                                 style = MaterialTheme.typography.labelSmall,
@@ -368,12 +406,6 @@ fun SettingsScreen(
                     icon = Icons.Default.Info,
                     title = "Version",
                     subtitle = "1.0.0",
-                    onClick = { }
-                )
-                SettingsItem(
-                    icon = Icons.Default.Star,
-                    title = "Rate App",
-                    subtitle = "If you enjoy Remindly, please rate us",
                     onClick = { }
                 )
             }
@@ -402,7 +434,7 @@ fun SettingsSection(
 
 @Composable
 fun SettingsItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit,
@@ -415,11 +447,4 @@ fun SettingsItem(
         trailingContent = trailing,
         modifier = Modifier.clickable(onClick = onClick)
     )
-}
-
-private fun openAppSettings(context: Context) {
-    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-        data = Uri.fromParts("package", context.packageName, null)
-    }
-    context.startActivity(intent)
 }

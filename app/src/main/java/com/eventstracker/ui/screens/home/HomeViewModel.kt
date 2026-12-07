@@ -1,14 +1,26 @@
 package com.eventstracker.ui.screens.home
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.eventstracker.data.repository.EventRepository
 import com.eventstracker.domain.model.Event
+import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.TimeFilter
+import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.notifications.ReminderScheduler
+import com.eventstracker.widgets.EventWidget
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.*
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.*
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import javax.inject.Inject
 
 data class HomeUiState(
@@ -20,7 +32,9 @@ data class HomeUiState(
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
-    private val eventRepository: EventRepository
+    private val eventRepository: EventRepository,
+    private val reminderScheduler: ReminderScheduler,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
     private val _selectedFilter = MutableStateFlow(TimeFilter.TODAY)
@@ -32,8 +46,8 @@ class HomeViewModel @Inject constructor(
         observeEvents()
     }
 
-    private fun updateGreeting() {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    fun updateGreeting() {
+        val hour = LocalTime.now().hour
         val greeting = when (hour) {
             in 0..11 -> "Good Morning"
             in 12..17 -> "Good Afternoon"
@@ -44,56 +58,43 @@ class HomeViewModel @Inject constructor(
 
     private fun observeEvents() {
         viewModelScope.launch {
-            _selectedFilter.collectLatest { filter ->
-                val (startDate, endDate) = getDateRange(filter)
-                eventRepository.getEventsByDateRange(startDate, endDate)
-                    .collect { events ->
-                        val sortedEvents = events.sortedWith(
-                            compareBy<Event> { it.isFavorite }.reversed()
-                                .thenBy { it.category == com.eventstracker.domain.model.EventCategory.BIRTHDAY }
-                                .thenBy { it.date }
-                        )
-                        _uiState.update {
-                            it.copy(
-                                events = sortedEvents,
-                                selectedFilter = filter,
-                                isLoading = false
-                            )
-                        }
+            combine(
+                eventRepository.getAllEvents(),
+                _selectedFilter
+            ) { events, filter ->
+                val zoneId = ZoneId.systemDefault()
+                val today = LocalDate.now(zoneId)
+                val (startMillis, endMillis) = EventDateUtils.getFilterRangeMillis(filter, today, zoneId)
+                val startDate = EventDateUtils.toLocalDate(startMillis, zoneId)
+                val endDate = EventDateUtils.toLocalDate(endMillis, zoneId)
+
+                val filteredEvents = events.filter { event ->
+                    if (EventDateUtils.isAnnualRecurring(event.category)) {
+                        val occurrence = EventDateUtils.nextOccurrenceDate(event, today, zoneId)
+                        !occurrence.isBefore(startDate) && !occurrence.isAfter(endDate)
+                    } else {
+                        event.date in startMillis..endMillis
                     }
+                }
+
+                val sortedEvents = filteredEvents.sortedWith(
+                    compareByDescending<Event> { it.isFavorite }
+                        .thenByDescending { it.category == EventCategory.BIRTHDAY }
+                        .thenBy { EventDateUtils.nextOccurrenceDate(it, today, zoneId) }
+                        .thenBy { it.date }
+                        .thenBy { it.title.lowercase() }
+                )
+
+                filter to sortedEvents
+            }.collect { (filter, sortedEvents) ->
+                _uiState.update {
+                    it.copy(
+                        events = sortedEvents,
+                        selectedFilter = filter,
+                        isLoading = false
+                    )
+                }
             }
-        }
-    }
-
-    private fun getDateRange(filter: TimeFilter): Pair<Long, Long> {
-        val calendar = Calendar.getInstance()
-        val todayStart = calendar.apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-
-        val todayEnd = calendar.apply {
-            set(Calendar.HOUR_OF_DAY, 23)
-            set(Calendar.MINUTE, 59)
-            set(Calendar.SECOND, 59)
-        }.timeInMillis
-
-        val tomorrowStart = todayStart + 86400000L
-        val tomorrowEnd = tomorrowStart + 86399000L
-
-        val fifteenDaysStart = todayStart + 2 * 86400000L
-        val fifteenDaysEnd = todayStart + 15 * 86400000L - 1
-
-        val sixtyDaysStart = todayStart + 16 * 86400000L
-        val sixtyDaysEnd = todayStart + 60 * 86400000L - 1
-
-        return when (filter) {
-            TimeFilter.TODAY -> todayStart to todayEnd
-            TimeFilter.TOMORROW -> tomorrowStart to tomorrowEnd
-            TimeFilter.FIFTEEN_DAYS -> fifteenDaysStart to fifteenDaysEnd
-            TimeFilter.SIXTY_DAYS -> sixtyDaysStart to sixtyDaysEnd
         }
     }
 
@@ -104,12 +105,15 @@ class HomeViewModel @Inject constructor(
     fun toggleFavorite(event: Event) {
         viewModelScope.launch {
             eventRepository.updateEvent(event.copy(isFavorite = !event.isFavorite))
+            EventWidget.updateAllWidgets(context)
         }
     }
 
     fun deleteEvent(event: Event) {
         viewModelScope.launch {
+            reminderScheduler.cancelReminder(event.id)
             eventRepository.deleteEvent(event)
+            EventWidget.updateAllWidgets(context)
         }
     }
 }

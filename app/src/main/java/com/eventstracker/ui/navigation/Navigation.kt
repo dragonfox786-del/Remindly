@@ -1,6 +1,8 @@
 package com.eventstracker.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -24,11 +26,29 @@ sealed class Screen(val route: String) {
 }
 
 @Composable
-fun RemindlyNavHost() {
+fun RemindlyNavHost(
+    initialEventId: Long? = null,
+    onInitialEventConsumed: () -> Unit = {}
+) {
     val navController = rememberNavController()
 
-    fun navigateToHome() {
-        navController.popBackStack(Screen.Main.route, false)
+    LaunchedEffect(initialEventId) {
+        if (initialEventId != null && initialEventId > 0L) {
+            navController.navigate(Screen.EditEvent.createRoute(initialEventId)) {
+                launchSingleTop = true
+            }
+            onInitialEventConsumed()
+        }
+    }
+
+    fun navigateToTopLevel(route: String) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
     }
 
     NavHost(
@@ -41,9 +61,9 @@ fun RemindlyNavHost() {
                 onNavigateToEditEvent = { eventId ->
                     navController.navigate(Screen.EditEvent.createRoute(eventId))
                 },
-                onNavigateToFavorites = { navController.navigate(Screen.Favorites.route) },
-                onNavigateToCalendar = { navController.navigate(Screen.Calendar.route) },
-                onNavigateToSettings = { navController.navigate(Screen.Settings.route) }
+                onNavigateToFavorites = { navigateToTopLevel(Screen.Favorites.route) },
+                onNavigateToCalendar = { navigateToTopLevel(Screen.Calendar.route) },
+                onNavigateToSettings = { navigateToTopLevel(Screen.Settings.route) }
             )
         }
 
@@ -67,18 +87,9 @@ fun RemindlyNavHost() {
 
         composable(Screen.Favorites.route) {
             FavoritesScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onNavigateToHome = { navigateToHome() },
-                onNavigateToCalendar = {
-                    navController.navigate(Screen.Calendar.route) {
-                        popUpTo(Screen.Favorites.route) { inclusive = true }
-                    }
-                },
-                onNavigateToSettings = {
-                    navController.navigate(Screen.Settings.route) {
-                        popUpTo(Screen.Favorites.route) { inclusive = true }
-                    }
-                },
+                onNavigateToHome = { navigateToTopLevel(Screen.Main.route) },
+                onNavigateToCalendar = { navigateToTopLevel(Screen.Calendar.route) },
+                onNavigateToSettings = { navigateToTopLevel(Screen.Settings.route) },
                 onNavigateToEditEvent = { eventId ->
                     navController.navigate(Screen.EditEvent.createRoute(eventId))
                 }
@@ -87,18 +98,9 @@ fun RemindlyNavHost() {
 
         composable(Screen.Calendar.route) {
             CalendarScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onNavigateToHome = { navigateToHome() },
-                onNavigateToFavorites = {
-                    navController.navigate(Screen.Favorites.route) {
-                        popUpTo(Screen.Calendar.route) { inclusive = true }
-                    }
-                },
-                onNavigateToSettings = {
-                    navController.navigate(Screen.Settings.route) {
-                        popUpTo(Screen.Calendar.route) { inclusive = true }
-                    }
-                },
+                onNavigateToHome = { navigateToTopLevel(Screen.Main.route) },
+                onNavigateToFavorites = { navigateToTopLevel(Screen.Favorites.route) },
+                onNavigateToSettings = { navigateToTopLevel(Screen.Settings.route) },
                 onNavigateToEditEvent = { eventId ->
                     navController.navigate(Screen.EditEvent.createRoute(eventId))
                 }
@@ -107,18 +109,9 @@ fun RemindlyNavHost() {
 
         composable(Screen.Settings.route) {
             SettingsScreen(
-                onNavigateBack = { navController.popBackStack() },
-                onNavigateToHome = { navigateToHome() },
-                onNavigateToFavorites = {
-                    navController.navigate(Screen.Favorites.route) {
-                        popUpTo(Screen.Settings.route) { inclusive = true }
-                    }
-                },
-                onNavigateToCalendar = {
-                    navController.navigate(Screen.Calendar.route) {
-                        popUpTo(Screen.Settings.route) { inclusive = true }
-                    }
-                }
+                onNavigateToHome = { navigateToTopLevel(Screen.Main.route) },
+                onNavigateToFavorites = { navigateToTopLevel(Screen.Favorites.route) },
+                onNavigateToCalendar = { navigateToTopLevel(Screen.Calendar.route) }
             )
         }
     }

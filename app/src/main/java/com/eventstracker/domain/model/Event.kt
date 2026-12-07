@@ -7,7 +7,8 @@ enum class EventCategory(val displayName: String, val emoji: String) {
 
     companion object {
         fun fromString(value: String): EventCategory {
-            return entries.find { it.name == value } ?: OTHER
+            val normalized = value.trim()
+            return entries.find { it.name.equals(normalized, ignoreCase = true) } ?: OTHER
         }
     }
 }
@@ -21,7 +22,12 @@ enum class ReminderType(val displayName: String, val hours: Int) {
 
     companion object {
         fun fromString(value: String): ReminderType {
-            return entries.find { it.name == value } ?: DEFAULT
+            val normalized = value.trim()
+            return entries.find { it.name.equals(normalized, ignoreCase = true) } ?: DEFAULT
+        }
+
+        fun fromHours(hours: Int): ReminderType {
+            return entries.find { it.hours == hours } ?: DEFAULT
         }
     }
 }

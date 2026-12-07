@@ -10,19 +10,22 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
-import com.eventstracker.ui.theme.*
-import java.text.SimpleDateFormat
-import java.util.*
-import java.util.concurrent.TimeUnit
+import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.ui.theme.AnniversaryPurple
+import com.eventstracker.ui.theme.BirthdayOrange
+import com.eventstracker.ui.theme.FavoriteGold
+import com.eventstracker.ui.theme.OtherBlue
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Composable
 fun EventCard(
@@ -37,9 +40,10 @@ fun EventCard(
         EventCategory.OTHER -> OtherBlue
     }
 
-    val dateFormat = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
-    val formattedDate = dateFormat.format(Date(event.date))
-    val countdownText = getCountdownText(event.date)
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.getDefault()) }
+    val displayDate = EventDateUtils.nextOccurrenceDate(event)
+    val formattedDate = displayDate.format(dateFormatter)
+    val countdownText = EventDateUtils.getCountdownText(event)
 
     Card(
         modifier = modifier
@@ -136,26 +140,4 @@ fun EventCard(
             }
         }
     }
-}
-
-fun getCountdownText(eventDate: Long): String {
-    val now = System.currentTimeMillis()
-    val diff = eventDate - now
-
-    if (diff <= 0) return "Today!"
-
-    val days = TimeUnit.MILLISECONDS.toDays(diff)
-    val hours = TimeUnit.MILLISECONDS.toHours(diff) % 24
-    val minutes = TimeUnit.MILLISECONDS.toMinutes(diff) % 60
-
-    return when {
-        days > 0 -> "$days day${if (days > 1) "s" else ""} left"
-        hours > 0 -> "${hours}h ${minutes}m left"
-        else -> "$minutes min left"
-    }
-}
-
-fun getDaysUntil(eventDate: Long): Long {
-    val now = System.currentTimeMillis()
-    return TimeUnit.MILLISECONDS.toDays(eventDate - now)
 }
