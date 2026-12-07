@@ -139,7 +139,7 @@ class ContactsImporter @Inject constructor(
                         nowMillis = nowMillis,
                         zoneId = zoneId
                     )
-                    sortKeys[Triple(contactId, category, rawDate)] = EventDateUtils.nextBirthdayMillis(
+                    sortKeys[Triple(contactId, category, rawDate)] = EventDateUtils.nextBirthdayFloatingMillis(
                         parsed = parsedDate,
                         nowMillis = nowMillis,
                         zoneId = zoneId
@@ -184,7 +184,6 @@ class ContactsImporter @Inject constructor(
 
                 val defaultHours = settingsDataStore.defaultReminderHours.first()
                 val defaultReminderType = ReminderType.fromHours(defaultHours)
-                val zoneId = ZoneId.systemDefault()
 
                 val newEvents = mutableListOf<Event>()
                 for (candidate in eligible) {
@@ -195,14 +194,14 @@ class ContactsImporter @Inject constructor(
                     )
                     if (existing != null) continue
 
-                    val candidateDate = EventDateUtils.toLocalDate(candidate.eventDateMillis, zoneId)
+                    val candidateDate = EventDateUtils.toLocalDate(candidate.eventDateMillis)
                     val duplicateInBatch = newEvents.any { accepted ->
                         if (!accepted.title.trim().equals(candidate.name.trim(), ignoreCase = true) ||
                             accepted.category != candidate.category
                         ) {
                             false
                         } else {
-                            val acceptedDate = EventDateUtils.toLocalDate(accepted.date, zoneId)
+                            val acceptedDate = EventDateUtils.toLocalDate(accepted.date)
                             acceptedDate.month == candidateDate.month &&
                                 acceptedDate.dayOfMonth == candidateDate.dayOfMonth
                         }

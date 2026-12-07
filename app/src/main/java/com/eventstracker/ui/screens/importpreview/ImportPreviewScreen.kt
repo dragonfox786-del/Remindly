@@ -97,8 +97,6 @@ import com.eventstracker.ui.theme.BirthdayOrange
 import com.eventstracker.ui.theme.OtherBlue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -533,9 +531,7 @@ private fun ImportPreviewContent(
                             val formattedDate = if (candidate.isAllDay) {
                                 "${EventDateUtils.toLocalDate(candidate.startMillis).format(dateFormatter)} • All day"
                             } else {
-                                Instant.ofEpochMilli(candidate.startMillis)
-                                    .atZone(ZoneId.systemDefault())
-                                    .toLocalDateTime()
+                                EventDateUtils.toLocalDateTime(candidate.startMillis)
                                     .format(dateTimeFormatter)
                             }
                             CalendarCandidateCard(

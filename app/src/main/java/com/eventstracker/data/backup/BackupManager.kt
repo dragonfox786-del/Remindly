@@ -44,7 +44,9 @@ class BackupManager @Inject constructor(
     data class ImportSummary(val imported: Int, val skipped: Int, val duplicates: Int)
 
     companion object {
-        private const val BACKUP_VERSION = 2
+        private const val BACKUP_VERSION = 3
+        const val DATE_ENCODING_KEY = "dateEncoding"
+        const val DATE_ENCODING_FLOATING_UTC = "floating-utc"
         private const val AUTO_BACKUP_FILE_NAME = "remindly_auto_backup.json"
     }
 
@@ -95,6 +97,7 @@ class BackupManager @Inject constructor(
 
         val root = JSONObject().apply {
             put("version", BACKUP_VERSION)
+            put(DATE_ENCODING_KEY, DATE_ENCODING_FLOATING_UTC)
             put("exportedAt", System.currentTimeMillis())
             put("events", eventsArray)
             put("customCategories", customCategoriesArray)
@@ -190,12 +193,17 @@ class BackupManager @Inject constructor(
                 else -> throw IllegalArgumentException("Invalid backup JSON format")
             }
 
+            // Backups without the marker (old format / bare arrays) hold absolute instants; convert them to
+            // floating dates using this device's current zone (same formula as the DB migration).
+            val isFloating = rootObject?.optString(DATE_ENCODING_KEY, "") == DATE_ENCODING_FLOATING_UTC
+            val legacyZone = ZoneId.systemDefault()
+
             val parsedEvents = ArrayList<Event>(jsonArray.length())
             val importTime = System.currentTimeMillis()
 
             var skipped = 0
             for (i in 0 until jsonArray.length()) {
-                val event = runCatching { parseEvent(jsonArray.getJSONObject(i), importTime) }.getOrNull()
+                val event = runCatching { parseEvent(jsonArray.getJSONObject(i), importTime, isFloating, legacyZone) }.getOrNull()
                 if (event == null) {
                     skipped++
                 } else {
@@ -207,20 +215,19 @@ class BackupManager @Inject constructor(
                 throw IllegalArgumentException("No valid events found in backup ($skipped skipped)")
             }
 
-            val zoneId = ZoneId.systemDefault()
             val newEvents = mutableListOf<Event>()
             for (event in parsedEvents) {
                 val existingInDb = eventRepository.findDuplicate(event.title, event.date, event.category)
                 if (existingInDb != null) continue
 
-                val candidateDate = EventDateUtils.toLocalDate(event.date, zoneId)
+                val candidateDate = EventDateUtils.toLocalDate(event.date)
                 val duplicateInBatch = newEvents.any { accepted ->
                     if (!accepted.title.trim().equals(event.title.trim(), ignoreCase = true) ||
                         accepted.category != event.category
                     ) {
                         false
                     } else {
-                        val acceptedDate = EventDateUtils.toLocalDate(accepted.date, zoneId)
+                        val acceptedDate = EventDateUtils.toLocalDate(accepted.date)
                         if (EventDateUtils.isAnnualRecurring(event.category) &&
                             EventDateUtils.isAnnualRecurring(accepted.category)
                         ) {
@@ -261,14 +268,15 @@ class BackupManager @Inject constructor(
         }
     }
 
-    private fun parseEvent(obj: JSONObject, importTime: Long): Event {
+    private fun parseEvent(obj: JSONObject, importTime: Long, isFloating: Boolean, legacyZone: ZoneId): Event {
         val title = obj.safeString("title").trim()
         require(title.isNotBlank()) { "blank or missing title" }
 
         require(obj.has("date") && !obj.isNull("date")) { "missing 'date'" }
-        val date = obj.getLong("date")
+        val rawDate = obj.getLong("date")
         // Negative values are valid (pre-1970 dates); only reject values outside the supported range.
-        require(BackupValidation.isValidEventDate(date)) { "date out of range" }
+        require(BackupValidation.isValidEventDate(rawDate)) { "date out of range" }
+        val date = if (isFloating) rawDate else EventDateUtils.instantToFloatingMillis(rawDate, legacyZone)
 
         val category = EventCategory.fromString(obj.safeString("category", "OTHER"))
         val isFavorite = obj.safeBoolean("isFavorite", false)

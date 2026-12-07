@@ -7,6 +7,7 @@ import com.eventstracker.domain.model.TimeFilter
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.Month
 import java.time.MonthDay
 import java.time.Year
@@ -53,39 +54,73 @@ object EventDateUtils {
 
     fun isRecurring(event: Event): Boolean = event.repeatRule != RepeatRule.NONE
 
-    fun toLocalDate(
-        epochMillis: Long,
-        zoneId: ZoneId = ZoneId.systemDefault()
-    ): LocalDate = Instant.ofEpochMilli(epochMillis).atZone(zoneId).toLocalDate()
+    // ---------------------------------------------------------------------------------------------
+    // Floating date encoding.
+    //
+    // Event.date / EventEntity.date is a FLOATING local date-time: the wall-clock LocalDateTime the user
+    // picked, encoded as epoch millis AS IF it were UTC. It never changes when the device time zone
+    // changes. Reading wall-clock values from event.date therefore ALWAYS uses UTC. Real instants
+    // (now, alarm triggers, createdAt, snooze times) use the system zone.
+    // ---------------------------------------------------------------------------------------------
 
+    /** Wall-clock date-time of a floating event date (always decoded at UTC). */
+    fun toLocalDateTime(dateMillis: Long): LocalDateTime =
+        LocalDateTime.ofInstant(Instant.ofEpochMilli(dateMillis), ZoneOffset.UTC)
+
+    /** Calendar date of a floating event date (always decoded at UTC). */
+    fun toLocalDate(dateMillis: Long): LocalDate = toLocalDateTime(dateMillis).toLocalDate()
+
+    /** Encodes a wall-clock date-time as a floating event date. */
+    fun fromLocalDateTime(dateTime: LocalDateTime): Long =
+        dateTime.toInstant(ZoneOffset.UTC).toEpochMilli()
+
+    /** Encodes a date-only value (local midnight) as a floating event date. */
+    fun fromLocalDate(date: LocalDate): Long = fromLocalDateTime(date.atStartOfDay())
+
+    /** Converts a REAL instant (e.g. System.currentTimeMillis) to its wall-clock date-time in [zoneId]. */
+    fun instantToLocalDateTime(
+        instantMillis: Long,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): LocalDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(instantMillis), zoneId)
+
+    /** Converts a REAL instant to its calendar date in [zoneId]. */
+    fun instantToLocalDate(
+        instantMillis: Long,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): LocalDate = instantToLocalDateTime(instantMillis, zoneId).toLocalDate()
+
+    /** Converts a REAL instant to a floating event date using the wall clock of [zoneId]. */
+    fun instantToFloatingMillis(
+        instantMillis: Long,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Long = fromLocalDateTime(instantToLocalDateTime(instantMillis, zoneId))
+
+    /** Real alarm/notification instant at which the wall-clock [dateTime] occurs in [zoneId]. */
+    fun occurrenceToInstantMillis(
+        dateTime: LocalDateTime,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Long = dateTime.atZone(zoneId).toInstant().toEpochMilli()
+
+    /** Floating event date for [localDate] at [hour]:[minute]. */
     fun toLocalEventMillis(
         localDate: LocalDate,
         hour: Int = 9,
-        minute: Int = 0,
-        zoneId: ZoneId = ZoneId.systemDefault()
-    ): Long = localDate
-        .atTime(hour, minute, 0, 0)
-        .atZone(zoneId)
-        .toInstant()
-        .toEpochMilli()
+        minute: Int = 0
+    ): Long = fromLocalDateTime(localDate.atTime(hour, minute, 0, 0))
 
+    /**
+     * The Material DatePicker reports the selected day as UTC midnight millis. With floating encoding
+     * that already maps directly onto the local date, so only the time of day is added.
+     */
     fun datePickerUtcMillisToLocalEventMillis(
         utcMillis: Long,
         hour: Int = 9,
-        minute: Int = 0,
-        zoneId: ZoneId = ZoneId.systemDefault()
-    ): Long {
-        val localDate = Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
-        return toLocalEventMillis(localDate, hour, minute, zoneId)
-    }
+        minute: Int = 0
+    ): Long = toLocalEventMillis(toLocalDate(utcMillis), hour, minute)
 
-    fun localEventMillisToDatePickerUtcMillis(
-        epochMillis: Long,
-        zoneId: ZoneId = ZoneId.systemDefault()
-    ): Long {
-        val localDate = toLocalDate(epochMillis, zoneId)
-        return localDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    }
+    /** Date picker preselection (UTC midnight of the event's calendar date). */
+    fun localEventMillisToDatePickerUtcMillis(epochMillis: Long): Long =
+        fromLocalDate(toLocalDate(epochMillis))
 
     fun resolveDateInYear(baseDate: LocalDate, year: Int): LocalDate {
         val monthDay = MonthDay.from(baseDate)
@@ -104,10 +139,9 @@ object EventDateUtils {
 
     fun occursOnDate(
         event: Event,
-        targetDate: LocalDate,
-        zoneId: ZoneId = ZoneId.systemDefault()
+        targetDate: LocalDate
     ): Boolean {
-        val baseDate = toLocalDate(event.date, zoneId)
+        val baseDate = toLocalDate(event.date)
         return when (event.repeatRule) {
             RepeatRule.NONE -> baseDate == targetDate
             RepeatRule.YEARLY -> {
@@ -131,7 +165,7 @@ object EventDateUtils {
         zoneId: ZoneId = ZoneId.systemDefault()
     ): LocalDate {
         val resolvedToday = today ?: LocalDate.now(zoneId)
-        val baseDate = toLocalDate(event.date, zoneId)
+        val baseDate = toLocalDate(event.date)
         return when (event.repeatRule) {
             RepeatRule.NONE -> baseDate
             RepeatRule.YEARLY -> {
@@ -165,18 +199,23 @@ object EventDateUtils {
         }
     }
 
+    /**
+     * Next occurrence of [event] as a REAL instant (epoch millis) in [zoneId], suitable for alarms and
+     * notifications. The wall-clock date/time comes from the floating event date; only the final
+     * conversion uses the (current) system zone.
+     */
     fun nextOccurrenceMillis(
         event: Event,
         nowMillis: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault()
     ): Long {
-        val today = toLocalDate(nowMillis, zoneId)
-        val eventTime = Instant.ofEpochMilli(event.date).atZone(zoneId).toLocalTime()
+        val today = instantToLocalDate(nowMillis, zoneId)
+        val eventTime = toLocalDateTime(event.date).toLocalTime()
         val nextDate = nextOccurrenceDate(event, today, zoneId)
-        val candidateMillis = nextDate.atTime(eventTime).atZone(zoneId).toInstant().toEpochMilli()
+        val candidateMillis = occurrenceToInstantMillis(nextDate.atTime(eventTime), zoneId)
 
         if (event.repeatRule != RepeatRule.NONE && candidateMillis <= nowMillis) {
-            val baseDate = toLocalDate(event.date, zoneId)
+            val baseDate = toLocalDate(event.date)
             val followingDate = when (event.repeatRule) {
                 RepeatRule.NONE -> nextDate
                 RepeatRule.YEARLY -> resolveDateInYear(baseDate, nextDate.year + 1)
@@ -186,22 +225,24 @@ object EventDateUtils {
                 )
                 RepeatRule.WEEKLY -> nextDate.plusWeeks(1)
             }
-            return followingDate.atTime(eventTime).atZone(zoneId).toInstant().toEpochMilli()
+            return occurrenceToInstantMillis(followingDate.atTime(eventTime), zoneId)
         }
         return candidateMillis
     }
 
-    fun getFilterRangeMillis(
+    /**
+     * Inclusive [start, end] bounds of [filter] as FLOATING event dates (local day boundaries encoded
+     * at UTC), for comparing against Event.date / the DAO's `date` column. Not real instants.
+     */
+    fun getFilterRangeFloatingMillis(
         filter: TimeFilter,
         today: LocalDate? = null,
         zoneId: ZoneId = ZoneId.systemDefault()
     ): Pair<Long, Long> {
         val resolvedToday = today ?: LocalDate.now(zoneId)
-        fun startOfDay(date: LocalDate): Long =
-            date.atStartOfDay(zoneId).toInstant().toEpochMilli()
+        fun startOfDay(date: LocalDate): Long = fromLocalDate(date)
 
-        fun endOfDay(date: LocalDate): Long =
-            date.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
+        fun endOfDay(date: LocalDate): Long = fromLocalDate(date.plusDays(1)) - 1L
 
         return when (filter) {
             TimeFilter.TODAY -> startOfDay(resolvedToday) to endOfDay(resolvedToday)
@@ -235,11 +276,11 @@ object EventDateUtils {
         nowMillis: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault()
     ): String {
-        val today = toLocalDate(nowMillis, zoneId)
+        val today = instantToLocalDate(nowMillis, zoneId)
         val nextDate = nextOccurrenceDate(event, today, zoneId)
         val days = ChronoUnit.DAYS.between(today, nextDate)
-        val eventTime = Instant.ofEpochMilli(event.date).atZone(zoneId).toLocalTime()
-        val targetMillis = nextDate.atTime(eventTime).atZone(zoneId).toInstant().toEpochMilli()
+        val eventTime = toLocalDateTime(event.date).toLocalTime()
+        val targetMillis = occurrenceToInstantMillis(nextDate.atTime(eventTime), zoneId)
         val remainingMillis = targetMillis - nowMillis
 
         return when {
@@ -337,28 +378,30 @@ object EventDateUtils {
         }
     }
 
-    fun nextBirthdayMillis(
+    /**
+     * Next birthday (09:00 local wall clock) as a FLOATING event date. "Now" is interpreted in [zoneId].
+     */
+    fun nextBirthdayFloatingMillis(
         parsed: ParsedContactDate,
         nowMillis: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault()
     ): Long {
-        val today = toLocalDate(nowMillis, zoneId)
+        val nowLocal = instantToLocalDateTime(nowMillis, zoneId)
         val leapSafeBase = LocalDate.of(2000, parsed.month, parsed.day)
-        val thisYearDate = resolveDateInYear(leapSafeBase, today.year)
-        val thisYearMillis = toLocalEventMillis(thisYearDate, hour = 9, minute = 0, zoneId = zoneId)
-        return if (thisYearMillis <= nowMillis) {
-            val nextYearDate = resolveDateInYear(leapSafeBase, today.year + 1)
-            toLocalEventMillis(nextYearDate, hour = 9, minute = 0, zoneId = zoneId)
+        val thisYearDate = resolveDateInYear(leapSafeBase, nowLocal.year)
+        val thisYear = thisYearDate.atTime(9, 0)
+        return if (!thisYear.isAfter(nowLocal)) {
+            fromLocalDateTime(resolveDateInYear(leapSafeBase, nowLocal.year + 1).atTime(9, 0))
         } else {
-            thisYearMillis
+            fromLocalDateTime(thisYear)
         }
     }
 
     /**
-     * Base date to store for a contact birthday/anniversary. Unlike [nextBirthdayMillis] this preserves
-     * Feb 29: the birth year is used when known, otherwise the most recent leap year (<= current year).
-     * Recurrence math ([resolveDateInYear]) falls back to Feb 28 in non-leap years.
-     * For all other dates it returns [nextBirthdayMillis].
+     * Base date (floating) to store for a contact birthday/anniversary. Unlike [nextBirthdayFloatingMillis]
+     * this preserves Feb 29: the birth year is used when known, otherwise the most recent leap year
+     * (<= current year). Recurrence math ([resolveDateInYear]) falls back to Feb 28 in non-leap years.
+     * For all other dates it returns [nextBirthdayFloatingMillis].
      */
     fun birthdayBaseMillis(
         parsed: ParsedContactDate,
@@ -366,11 +409,11 @@ object EventDateUtils {
         zoneId: ZoneId = ZoneId.systemDefault()
     ): Long {
         if (parsed.month != 2 || parsed.day != 29) {
-            return nextBirthdayMillis(parsed, nowMillis, zoneId)
+            return nextBirthdayFloatingMillis(parsed, nowMillis, zoneId)
         }
-        val year = parsed.year ?: mostRecentLeapYear(toLocalDate(nowMillis, zoneId).year)
+        val year = parsed.year ?: mostRecentLeapYear(instantToLocalDate(nowMillis, zoneId).year)
         val base = LocalDate.of(year, Month.FEBRUARY, 29)
-        return toLocalEventMillis(base, hour = 9, minute = 0, zoneId = zoneId)
+        return toLocalEventMillis(base, hour = 9, minute = 0)
     }
 
     fun mostRecentLeapYear(fromYear: Int): Int {

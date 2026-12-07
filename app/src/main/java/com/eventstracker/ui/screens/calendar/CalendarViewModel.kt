@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.ZoneId
 import javax.inject.Inject
 
 data class CalendarUiState(
@@ -51,7 +50,6 @@ class CalendarViewModel @Inject constructor(
         _selectedDate,
         settingsDataStore.calendarMondayFirst
     ) { allEvents, month, selectedDate, mondayFirst ->
-        val zoneId = ZoneId.systemDefault()
         val daysInMonth = month.lengthOfMonth()
         val comparator = compareByDescending<Event> { it.isFavorite }
             .thenByDescending { it.category == EventCategory.BIRTHDAY }
@@ -62,7 +60,7 @@ class CalendarViewModel @Inject constructor(
             for (day in 1..daysInMonth) {
                 val date = month.atDay(day)
                 val dayEvents = allEvents
-                    .filter { event -> EventDateUtils.occursOnDate(event, date, zoneId) }
+                    .filter { event -> EventDateUtils.occursOnDate(event, date) }
                     .sortedWith(comparator)
                 if (dayEvents.isNotEmpty()) {
                     put(day, dayEvents)
@@ -70,7 +68,7 @@ class CalendarViewModel @Inject constructor(
             }
         }
         val selectedDateEvents = allEvents
-            .filter { event -> EventDateUtils.occursOnDate(event, selectedDate, zoneId) }
+            .filter { event -> EventDateUtils.occursOnDate(event, selectedDate) }
             .sortedWith(comparator)
 
         CalendarUiState(

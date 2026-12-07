@@ -112,9 +112,9 @@ class HomeViewModel @Inject constructor(
             ) { allEvents, userName, inputs ->
                 val zoneId = ZoneId.systemDefault()
                 val today = inputs.today
-                val (startMillis, endMillis) = EventDateUtils.getFilterRangeMillis(inputs.filter, today, zoneId)
-                val startDate = EventDateUtils.toLocalDate(startMillis, zoneId)
-                val endDate = EventDateUtils.toLocalDate(endMillis, zoneId)
+                val (startMillis, endMillis) = EventDateUtils.getFilterRangeFloatingMillis(inputs.filter, today, zoneId)
+                val startDate = EventDateUtils.toLocalDate(startMillis)
+                val endDate = EventDateUtils.toLocalDate(endMillis)
 
                 val timelineEvents = allEvents.filter { event ->
                     if (EventDateUtils.isRecurring(event)) {

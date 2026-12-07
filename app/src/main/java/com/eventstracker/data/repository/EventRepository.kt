@@ -46,20 +46,21 @@ class EventRepository @Inject constructor(
         getAllEvents().map { events ->
             val zoneId = ZoneId.systemDefault()
             val today = LocalDate.now(zoneId)
-            val todayStartMillis = today.atStartOfDay(zoneId).toInstant().toEpochMilli()
+            val todayStartMillis = EventDateUtils.occurrenceToInstantMillis(today.atStartOfDay(), zoneId)
             events
                 .mapNotNull { event ->
                     val occurrenceDate = EventDateUtils.nextOccurrenceDate(event, today, zoneId)
                     if (occurrenceDate.isBefore(today)) {
                         null
                     } else {
+                        // Real instant of the next occurrence, computed from the start of today.
                         val rawMillis = EventDateUtils.nextOccurrenceMillis(
                             event = event,
                             nowMillis = todayStartMillis,
                             zoneId = zoneId
                         )
                         val sortMillis = if (occurrenceDate == today &&
-                            EventDateUtils.toLocalDate(rawMillis, zoneId).isAfter(today)
+                            EventDateUtils.instantToLocalDate(rawMillis, zoneId).isAfter(today)
                         ) {
                             todayStartMillis
                         } else {
@@ -100,14 +101,14 @@ class EventRepository @Inject constructor(
         eventDao.deleteAllEvents()
 
     suspend fun findDuplicate(title: String, date: Long, category: EventCategory): Event? {
-        val zoneId = ZoneId.systemDefault()
-        val targetDate = EventDateUtils.toLocalDate(date, zoneId)
+        // [date] is a floating event date; compare calendar dates decoded at UTC.
+        val targetDate = EventDateUtils.toLocalDate(date)
         val candidates = eventDao.findByNormalizedTitle(title).map { it.toDomain() }
         return candidates.firstOrNull { existing ->
             if (existing.category != category) {
                 false
             } else {
-                val existingDate = EventDateUtils.toLocalDate(existing.date, zoneId)
+                val existingDate = EventDateUtils.toLocalDate(existing.date)
                 if (EventDateUtils.isAnnualRecurring(category) && EventDateUtils.isAnnualRecurring(existing.category)) {
                     existingDate.month == targetDate.month && existingDate.dayOfMonth == targetDate.dayOfMonth
                 } else {

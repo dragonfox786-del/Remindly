@@ -64,6 +64,7 @@ data class Event(
     val id: Long = 0,
     val title: String,
     val category: EventCategory,
+    /** FLOATING local date-time: wall clock encoded as epoch millis at UTC (see EventDateUtils). */
     val date: Long,
     val notes: String = "",
     val isFavorite: Boolean = false,

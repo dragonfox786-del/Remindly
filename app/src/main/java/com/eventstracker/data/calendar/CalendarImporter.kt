@@ -39,6 +39,7 @@ data class CalendarEventCandidate(
     val calendarName: String,
     val title: String,
     val category: EventCategory,
+    /** Floating event date (wall clock encoded at UTC), not a real instant. */
     val startMillis: Long,
     val isAllDay: Boolean,
     val repeatRule: RepeatRule,
@@ -99,6 +100,7 @@ class CalendarImporter @Inject constructor(
                 CalendarContract.Instances.TITLE,
                 CalendarContract.Instances.BEGIN,
                 CalendarContract.Instances.ALL_DAY,
+                CalendarContract.Instances.EVENT_TIMEZONE,
                 CalendarContract.Instances.RRULE,
                 CalendarContract.Instances.DESCRIPTION,
                 CalendarContract.Instances.SELF_ATTENDEE_STATUS,
@@ -120,6 +122,7 @@ class CalendarImporter @Inject constructor(
                 val titleIndex = cursor.getColumnIndexOrThrow(CalendarContract.Instances.TITLE)
                 val beginIndex = cursor.getColumnIndexOrThrow(CalendarContract.Instances.BEGIN)
                 val allDayIndex = cursor.getColumnIndexOrThrow(CalendarContract.Instances.ALL_DAY)
+                val eventTimezoneIndex = cursor.getColumnIndex(CalendarContract.Instances.EVENT_TIMEZONE)
                 val rruleIndex = cursor.getColumnIndex(CalendarContract.Instances.RRULE)
                 val descriptionIndex = cursor.getColumnIndex(CalendarContract.Instances.DESCRIPTION)
                 val attendeeStatusIndex = cursor.getColumnIndex(CalendarContract.Instances.SELF_ATTENDEE_STATUS)
@@ -148,18 +151,23 @@ class CalendarImporter @Inject constructor(
                     val rawBeginMillis = cursor.getLong(beginIndex)
                     val isAllDay = cursor.getInt(allDayIndex) == 1
 
+                    // Floating event date (wall clock encoded at UTC). All-day instances are UTC midnight of
+                    // the intended date, so the UTC date is taken directly (kept at 09:00 like before).
+                    // Timed instances are real instants: use the event's own timezone if known.
                     val normalizedStartMillis = if (isAllDay) {
                         EventDateUtils.datePickerUtcMillisToLocalEventMillis(
                             utcMillis = rawBeginMillis,
                             hour = 9,
-                            minute = 0,
-                            zoneId = zoneId
+                            minute = 0
                         )
                     } else {
-                        rawBeginMillis
+                        val eventZoneId: String? =
+                            if (eventTimezoneIndex >= 0) cursor.getString(eventTimezoneIndex) else null
+                        val eventZone = resolveZoneOrNull(eventZoneId) ?: zoneId
+                        EventDateUtils.instantToFloatingMillis(rawBeginMillis, eventZone)
                     }
 
-                    val eventDate = EventDateUtils.toLocalDate(normalizedStartMillis, zoneId)
+                    val eventDate = EventDateUtils.toLocalDate(normalizedStartMillis)
                     if (eventDate.isBefore(today) || eventDate.isAfter(endDate)) {
                         continue
                     }
@@ -218,6 +226,15 @@ class CalendarImporter @Inject constructor(
         }
     }
 
+    private fun resolveZoneOrNull(id: String?): ZoneId? {
+        if (id.isNullOrBlank()) return null
+        return try {
+            ZoneId.of(id)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun importSelected(candidates: List<CalendarEventCandidate>): Result<List<Event>> =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -228,7 +245,6 @@ class CalendarImporter @Inject constructor(
 
                 val defaultHours = settingsDataStore.defaultReminderHours.first()
                 val defaultReminderType = ReminderType.fromHours(defaultHours)
-                val zoneId = ZoneId.systemDefault()
 
                 val newEvents = mutableListOf<Event>()
                 for (candidate in eligible) {
@@ -239,14 +255,14 @@ class CalendarImporter @Inject constructor(
                     )
                     if (existing != null) continue
 
-                    val candidateDate = EventDateUtils.toLocalDate(candidate.startMillis, zoneId)
+                    val candidateDate = EventDateUtils.toLocalDate(candidate.startMillis)
                     val duplicateInBatch = newEvents.any { accepted ->
                         if (!accepted.title.trim().equals(candidate.title.trim(), ignoreCase = true) ||
                             accepted.category != candidate.category
                         ) {
                             false
                         } else {
-                            val acceptedDate = EventDateUtils.toLocalDate(accepted.date, zoneId)
+                            val acceptedDate = EventDateUtils.toLocalDate(accepted.date)
                             if (EventDateUtils.isAnnualRecurring(candidate.category) &&
                                 EventDateUtils.isAnnualRecurring(accepted.category)
                             ) {

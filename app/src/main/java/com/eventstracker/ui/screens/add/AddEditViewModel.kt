@@ -23,9 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import javax.inject.Inject
 
 data class AddEditUiState(
@@ -92,9 +90,7 @@ class AddEditViewModel @Inject constructor(
 
             val initialDate = initialDateMillis?.takeIf { it > 0L }
             if (initialDate != null) {
-                val localTime = Instant.ofEpochMilli(initialDate)
-                    .atZone(ZoneId.systemDefault())
-                    .toLocalTime()
+                val localTime = EventDateUtils.toLocalDateTime(initialDate).toLocalTime()
                 _uiState.update {
                     it.copy(
                         date = initialDate,
@@ -128,9 +124,7 @@ class AddEditViewModel @Inject constructor(
             if (event != null) {
                 loadedEvent = event
                 repeatRuleTouched = true
-                val localTime = Instant.ofEpochMilli(event.date)
-                    .atZone(ZoneId.systemDefault())
-                    .toLocalTime()
+                val localTime = EventDateUtils.toLocalDateTime(event.date).toLocalTime()
                 _uiState.update {
                     it.copy(
                         title = event.title,
@@ -304,7 +298,8 @@ class AddEditViewModel @Inject constructor(
         }
 
         if (state.repeatRule == RepeatRule.NONE &&
-            state.date < System.currentTimeMillis() &&
+            // state.date is floating; compare against the current wall-clock time encoded the same way.
+            state.date < EventDateUtils.instantToFloatingMillis(System.currentTimeMillis()) &&
             state.date != loadedEvent?.date
         ) {
             _uiState.update { it.copy(error = "This one-time event is in the past") }

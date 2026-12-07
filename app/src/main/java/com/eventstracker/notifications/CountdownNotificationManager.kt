@@ -26,7 +26,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
@@ -100,7 +99,7 @@ class CountdownNotificationManager @Inject constructor(
         nowMillis: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault()
     ): Long {
-        val today = EventDateUtils.toLocalDate(nowMillis, zoneId)
+        val today = EventDateUtils.instantToLocalDate(nowMillis, zoneId)
         return resolveActiveCountdownOccurrenceMillis(event, nowMillis, today, zoneId)
             ?: EventDateUtils.nextOccurrenceMillis(event, nowMillis, zoneId)
     }
@@ -139,8 +138,8 @@ class CountdownNotificationManager @Inject constructor(
     ): Long? {
         val nextDate = EventDateUtils.nextOccurrenceDate(event, today, zoneId)
         return if (nextDate == today) {
-            val eventTime = Instant.ofEpochMilli(event.date).atZone(zoneId).toLocalTime()
-            nextDate.atTime(eventTime).atZone(zoneId).toInstant().toEpochMilli()
+            val eventTime = EventDateUtils.toLocalDateTime(event.date).toLocalTime()
+            EventDateUtils.occurrenceToInstantMillis(nextDate.atTime(eventTime), zoneId)
         } else {
             val nextMillis = EventDateUtils.nextOccurrenceMillis(event, nowMillis, zoneId)
             if (nextMillis > nowMillis && nextMillis <= nowMillis + TWENTY_FOUR_HOURS_MILLIS) {

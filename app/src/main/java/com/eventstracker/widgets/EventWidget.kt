@@ -101,7 +101,7 @@ class EventWidget : GlanceAppWidget() {
                     zoneId = zoneId
                 )
                 val sortMillis = if (occurrenceDate == today &&
-                    EventDateUtils.toLocalDate(rawMillis, zoneId).isAfter(today)
+                    EventDateUtils.instantToLocalDate(rawMillis, zoneId).isAfter(today)
                 ) {
                     startOfTodayMillis
                 } else {

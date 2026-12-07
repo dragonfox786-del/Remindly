@@ -12,6 +12,10 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 import javax.inject.Singleton
 
 @Module
@@ -42,6 +46,31 @@ object DatabaseModule {
         }
     }
 
+    /**
+     * Event dates changed meaning from absolute instants to FLOATING local date-times (the wall clock
+     * encoded as epoch millis at UTC). Existing rows are converted using the device's current zone,
+     * which is the zone they were originally interpreted in. No schema change.
+     */
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            val zone = ZoneId.systemDefault()
+            val updates = mutableListOf<Pair<Long, Long>>()
+            db.query("SELECT id, date FROM events").use { cursor ->
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(0)
+                    val date = cursor.getLong(1)
+                    val floating = LocalDateTime.ofInstant(Instant.ofEpochMilli(date), zone)
+                        .toInstant(ZoneOffset.UTC)
+                        .toEpochMilli()
+                    updates.add(id to floating)
+                }
+            }
+            updates.forEach { (id, floating) ->
+                db.execSQL("UPDATE events SET date = ? WHERE id = ?", arrayOf<Any>(floating, id))
+            }
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): RemindlyDatabase {
@@ -50,7 +79,7 @@ object DatabaseModule {
             RemindlyDatabase::class.java,
             RemindlyDatabase.DATABASE_NAME
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
     }
 

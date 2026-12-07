@@ -27,7 +27,7 @@ class GreetingHelperTest {
         id = id,
         title = title,
         category = category,
-        date = EventDateUtils.toLocalEventMillis(date, zoneId = utcZone),
+        date = EventDateUtils.toLocalEventMillis(date),
         isFavorite = isFavorite,
         reminderType = reminderType,
         customCategoryName = customCategoryName,
