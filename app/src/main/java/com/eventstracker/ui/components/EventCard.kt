@@ -55,8 +55,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +79,7 @@ private val DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd 
 private val DAY_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("d", Locale.getDefault())
 private val MONTH_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM", Locale.getDefault())
 private val WEEKDAY_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+private val CardBlobShape = BlobShape()
 
 @Immutable
 private class EventCardDisplay(
@@ -104,7 +108,12 @@ fun EventCard(
     onSendWishesClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val accentColor = resolveEventAccentColor(event)
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val tintedContainer = remember(accentColor, surfaceColor) {
+        accentColor.copy(alpha = 0.10f).compositeOver(surfaceColor)
+    }
     var expanded by remember(event.id) { mutableStateOf(false) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -130,11 +139,15 @@ fun EventCard(
 
     Card(
         modifier = modifier
+            .pressScale()
             .fillMaxWidth()
-            .clickable { expanded = !expanded },
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                expanded = !expanded
+            },
         shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = tintedContainer
         ),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
@@ -166,7 +179,8 @@ fun EventCard(
                             emoji = event.effectiveIcon(),
                             accentColor = accentColor,
                             size = 54.dp,
-                            corner = 18.dp
+                            corner = 18.dp,
+                            shape = CardBlobShape
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -163,7 +164,8 @@ fun AccentTile(
     icon: ImageVector? = null,
     accentColor: Color? = null,
     size: Dp = 48.dp,
-    corner: Dp = 16.dp
+    corner: Dp = 16.dp,
+    shape: Shape = RoundedCornerShape(corner)
 ) {
     val container = if (accentColor != null) {
         accentColor.copy(alpha = 0.18f)
@@ -172,7 +174,7 @@ fun AccentTile(
     }
     Surface(
         modifier = modifier.size(size),
-        shape = RoundedCornerShape(corner),
+        shape = shape,
         color = container
     ) {
         Box(contentAlignment = Alignment.Center) {

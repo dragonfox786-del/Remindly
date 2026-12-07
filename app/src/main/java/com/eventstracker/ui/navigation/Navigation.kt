@@ -1,14 +1,22 @@
 package com.eventstracker.ui.navigation
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.eventstracker.ui.components.DockVisibility
+import com.eventstracker.ui.components.LocalDockVisibility
 import com.eventstracker.ui.screens.add.AddEditEventScreen
 import com.eventstracker.ui.screens.calendar.CalendarScreen
 import com.eventstracker.ui.screens.favorites.FavoritesScreen
@@ -92,122 +100,134 @@ fun RemindlyNavHost(
         }
     }
 
-    NavHost(
-        navController = navController,
-        startDestination = startDestination
-    ) {
-        composable(Screen.Splash.route) {
-            SplashScreen(
-                onNavigateToMain = {
-                    navController.navigate(Screen.Main.route) {
-                        popUpTo(Screen.Splash.route) { inclusive = true }
-                    }
-                },
-                onNavigateToOnboarding = {
-                    navController.navigate(Screen.Onboarding.route) {
-                        popUpTo(Screen.Splash.route) { inclusive = true }
-                    }
+    val dockVisibility = remember { DockVisibility() }
+    // Bring the floating dock back whenever the destination changes.
+    LaunchedEffect(currentRoute) { dockVisibility.visible = true }
+
+    CompositionLocalProvider(LocalDockVisibility provides dockVisibility) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(dockVisibility.connection)
+        ) {
+            NavHost(
+                navController = navController,
+                startDestination = startDestination
+            ) {
+                composable(Screen.Splash.route) {
+                    SplashScreen(
+                        onNavigateToMain = {
+                            navController.navigate(Screen.Main.route) {
+                                popUpTo(Screen.Splash.route) { inclusive = true }
+                            }
+                        },
+                        onNavigateToOnboarding = {
+                            navController.navigate(Screen.Onboarding.route) {
+                                popUpTo(Screen.Splash.route) { inclusive = true }
+                            }
+                        }
+                    )
                 }
-            )
-        }
 
-        composable(Screen.Onboarding.route) {
-            OnboardingScreen(
-                onComplete = {
-                    navController.navigate(Screen.Main.route) {
-                        popUpTo(Screen.Onboarding.route) { inclusive = true }
-                    }
+                composable(Screen.Onboarding.route) {
+                    OnboardingScreen(
+                        onComplete = {
+                            navController.navigate(Screen.Main.route) {
+                                popUpTo(Screen.Onboarding.route) { inclusive = true }
+                            }
+                        }
+                    )
                 }
-            )
-        }
 
-        composable(Screen.Main.route) {
-            MainScreen(
-                onNavigateToAddEvent = { navController.navigate(Screen.AddEvent.createRoute()) },
-                onNavigateToEditEvent = { eventId ->
-                    navController.navigate(Screen.EditEvent.createRoute(eventId))
-                },
-                onNavigateToFavorites = { navigateToTopLevel(Screen.Favorites.route) },
-                onNavigateToCalendar = { navigateToTopLevel(Screen.Calendar.route) },
-                onNavigateToSettings = { navigateToTopLevel(Screen.Settings.route) },
-                initialWishesEventId = initialWishesEventId,
-                onInitialWishesConsumed = onInitialWishesConsumed
-            )
-        }
-
-        composable(
-            route = Screen.AddEvent.route,
-            arguments = listOf(
-                navArgument("dateMillis") {
-                    type = NavType.LongType
-                    defaultValue = -1L
+                composable(Screen.Main.route) {
+                    MainScreen(
+                        onNavigateToAddEvent = { navController.navigate(Screen.AddEvent.createRoute()) },
+                        onNavigateToEditEvent = { eventId ->
+                            navController.navigate(Screen.EditEvent.createRoute(eventId))
+                        },
+                        onNavigateToFavorites = { navigateToTopLevel(Screen.Favorites.route) },
+                        onNavigateToCalendar = { navigateToTopLevel(Screen.Calendar.route) },
+                        onNavigateToSettings = { navigateToTopLevel(Screen.Settings.route) },
+                        initialWishesEventId = initialWishesEventId,
+                        onInitialWishesConsumed = onInitialWishesConsumed
+                    )
                 }
-            )
-        ) { backStackEntry ->
-            val dateMillis = backStackEntry.arguments?.getLong("dateMillis")?.takeIf { it > 0L }
-            AddEditEventScreen(
-                eventId = null,
-                initialDateMillis = dateMillis,
-                onNavigateBack = { navController.popBackStack() }
-            )
-        }
 
-        composable(
-            route = Screen.EditEvent.route,
-            arguments = listOf(navArgument("eventId") { type = NavType.LongType })
-        ) { backStackEntry ->
-            val eventId = backStackEntry.arguments?.getLong("eventId")
-            AddEditEventScreen(
-                eventId = eventId,
-                onNavigateBack = { navController.popBackStack() }
-            )
-        }
-
-        composable(Screen.Favorites.route) {
-            FavoritesScreen(
-                onNavigateToHome = { navigateToTopLevel(Screen.Main.route) },
-                onNavigateToCalendar = { navigateToTopLevel(Screen.Calendar.route) },
-                onNavigateToSettings = { navigateToTopLevel(Screen.Settings.route) },
-                onNavigateToEditEvent = { eventId ->
-                    navController.navigate(Screen.EditEvent.createRoute(eventId))
+                composable(
+                    route = Screen.AddEvent.route,
+                    arguments = listOf(
+                        navArgument("dateMillis") {
+                            type = NavType.LongType
+                            defaultValue = -1L
+                        }
+                    )
+                ) { backStackEntry ->
+                    val dateMillis = backStackEntry.arguments?.getLong("dateMillis")?.takeIf { it > 0L }
+                    AddEditEventScreen(
+                        eventId = null,
+                        initialDateMillis = dateMillis,
+                        onNavigateBack = { navController.popBackStack() }
+                    )
                 }
-            )
-        }
 
-        composable(Screen.Calendar.route) {
-            CalendarScreen(
-                onNavigateToHome = { navigateToTopLevel(Screen.Main.route) },
-                onNavigateToFavorites = { navigateToTopLevel(Screen.Favorites.route) },
-                onNavigateToSettings = { navigateToTopLevel(Screen.Settings.route) },
-                onNavigateToEditEvent = { eventId ->
-                    navController.navigate(Screen.EditEvent.createRoute(eventId))
-                },
-                onNavigateToAddEventWithDate = { dateMillis ->
-                    navController.navigate(Screen.AddEvent.createRoute(dateMillis))
+                composable(
+                    route = Screen.EditEvent.route,
+                    arguments = listOf(navArgument("eventId") { type = NavType.LongType })
+                ) { backStackEntry ->
+                    val eventId = backStackEntry.arguments?.getLong("eventId")
+                    AddEditEventScreen(
+                        eventId = eventId,
+                        onNavigateBack = { navController.popBackStack() }
+                    )
                 }
-            )
-        }
 
-        composable(Screen.Settings.route) {
-            SettingsScreen(
-                onNavigateToHome = { navigateToTopLevel(Screen.Main.route) },
-                onNavigateToFavorites = { navigateToTopLevel(Screen.Favorites.route) },
-                onNavigateToCalendar = { navigateToTopLevel(Screen.Calendar.route) },
-                onNavigateToImportPreview = { source ->
-                    navController.navigate(Screen.ImportPreview.createRoute(source))
+                composable(Screen.Favorites.route) {
+                    FavoritesScreen(
+                        onNavigateToHome = { navigateToTopLevel(Screen.Main.route) },
+                        onNavigateToCalendar = { navigateToTopLevel(Screen.Calendar.route) },
+                        onNavigateToSettings = { navigateToTopLevel(Screen.Settings.route) },
+                        onNavigateToEditEvent = { eventId ->
+                            navController.navigate(Screen.EditEvent.createRoute(eventId))
+                        }
+                    )
                 }
-            )
-        }
 
-        composable(
-            route = Screen.ImportPreview.route,
-            arguments = listOf(navArgument("source") { type = NavType.StringType })
-        ) { backStackEntry ->
-            val source = backStackEntry.arguments?.getString("source") ?: "contacts"
-            ImportPreviewScreen(
-                source = source,
-                onNavigateBack = { navController.popBackStack() }
-            )
+                composable(Screen.Calendar.route) {
+                    CalendarScreen(
+                        onNavigateToHome = { navigateToTopLevel(Screen.Main.route) },
+                        onNavigateToFavorites = { navigateToTopLevel(Screen.Favorites.route) },
+                        onNavigateToSettings = { navigateToTopLevel(Screen.Settings.route) },
+                        onNavigateToEditEvent = { eventId ->
+                            navController.navigate(Screen.EditEvent.createRoute(eventId))
+                        },
+                        onNavigateToAddEventWithDate = { dateMillis ->
+                            navController.navigate(Screen.AddEvent.createRoute(dateMillis))
+                        }
+                    )
+                }
+
+                composable(Screen.Settings.route) {
+                    SettingsScreen(
+                        onNavigateToHome = { navigateToTopLevel(Screen.Main.route) },
+                        onNavigateToFavorites = { navigateToTopLevel(Screen.Favorites.route) },
+                        onNavigateToCalendar = { navigateToTopLevel(Screen.Calendar.route) },
+                        onNavigateToImportPreview = { source ->
+                            navController.navigate(Screen.ImportPreview.createRoute(source))
+                        }
+                    )
+                }
+
+                composable(
+                    route = Screen.ImportPreview.route,
+                    arguments = listOf(navArgument("source") { type = NavType.StringType })
+                ) { backStackEntry ->
+                    val source = backStackEntry.arguments?.getString("source") ?: "contacts"
+                    ImportPreviewScreen(
+                        source = source,
+                        onNavigateBack = { navController.popBackStack() }
+                    )
+                }
+            }
         }
     }
 }

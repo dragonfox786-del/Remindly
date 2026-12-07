@@ -4,6 +4,8 @@ import com.eventstracker.security.rememberSensitiveAction
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,6 +24,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -83,6 +89,7 @@ import com.eventstracker.ui.components.MetaPill
 import com.eventstracker.ui.components.PageHeader
 import com.eventstracker.ui.components.SectionHeading
 import com.eventstracker.ui.components.TimeFilterChips
+import com.eventstracker.ui.components.staggeredAppear
 import com.eventstracker.ui.components.WishGeneratorDialog
 import com.eventstracker.ui.navigation.Screen
 import com.eventstracker.ui.permissions.PermissionHelper
@@ -346,8 +353,9 @@ fun MainScreen(
                             )
                         }
 
-                        items(uiState.events, key = { it.id }) { event ->
+                        itemsIndexed(uiState.events, key = { _, item -> item.id }) { index, event ->
                             EventCard(
+                                modifier = Modifier.staggeredAppear(index),
                                 event = event,
                                 onClick = { onNavigateToEditEvent(event.id) },
                                 onFavoriteClick = { viewModel.toggleFavorite(event) },
@@ -367,6 +375,7 @@ fun MainScreen(
  * plus live counts computed from that same list. When the view is empty the panel
  * itself carries the call to action, so Home never falls into a giant blank area.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun UpcomingMomentsHero(
     events: List<Event>,
@@ -375,9 +384,9 @@ private fun UpcomingMomentsHero(
     onAddClick: () -> Unit,
     onClearSearchClick: () -> Unit
 ) {
-    val nextEvent = events.firstOrNull()
     val favoritesInView = events.count { it.isFavorite }
     val nextDateFormatter = remember { DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()) }
+    val pages = remember(events) { events.take(HERO_MAX_PAGES) }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -404,170 +413,252 @@ private fun UpcomingMomentsHero(
                     .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.06f))
             )
 
-            Column(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(26.dp)
-                                    .height(3.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(MaterialTheme.colorScheme.onPrimaryContainer)
-                            )
-                            Text(
-                                text = "UPCOMING MOMENTS",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    letterSpacing = 1.4.sp
-                                ),
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                maxLines = 1
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        if (nextEvent != null) {
-                            Text(
-                                text = nextEvent.displayTitle(),
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "${EventDateUtils.nextOccurrenceDate(nextEvent).format(nextDateFormatter)} • ${nextEvent.effectiveCategoryLabel()}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            MetaPill(
-                                text = EventDateUtils.getDetailedCountdownText(nextEvent),
-                                accentColor = resolveEventAccentColor(nextEvent)
-                            )
-                        } else {
-                            Text(
-                                text = "Nothing in this view",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                maxLines = 2
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = if (searchQuery.isNotBlank()) {
-                                    "No moments match your search. Try different words, or clear the search."
-                                } else {
-                                    "No moments in this window yet. Pick another window above, or add one now."
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
+            if (pages.isEmpty()) {
+                HeroPageContent(
+                    nextEvent = null,
+                    events = events,
+                    favoritesInView = favoritesInView,
+                    nextDateFormatter = nextDateFormatter,
+                    searchQuery = searchQuery,
+                    buttonLabel = "Open next moment",
+                    onNextEventClick = onNextEventClick,
+                    onAddClick = onAddClick,
+                    onClearSearchClick = onClearSearchClick
+                )
+            } else {
+                val pagerState = rememberPagerState(pageCount = { pages.size })
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top
+                    ) { page ->
+                        HeroPageContent(
+                            nextEvent = pages.getOrNull(page),
+                            events = events,
+                            favoritesInView = favoritesInView,
+                            nextDateFormatter = nextDateFormatter,
+                            searchQuery = searchQuery,
+                            buttonLabel = if (page == 0) "Open next moment" else "Open moment",
+                            onNextEventClick = onNextEventClick,
+                            onAddClick = onAddClick,
+                            onClearSearchClick = onClearSearchClick
+                        )
                     }
-
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = events.size.toString(),
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "in view",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Favorite,
-                                    contentDescription = "Favorites in view",
-                                    tint = FavoriteGold,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = favoritesInView.toString(),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1
-                                )
-                            }
-                        }
+                    if (pages.size > 1) {
+                        HeroPageDots(pagerState = pagerState, count = pages.size)
                     }
                 }
+            }
+        }
+    }
+}
 
-                Spacer(modifier = Modifier.height(16.dp))
+private const val HERO_MAX_PAGES = 5
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HeroPageDots(pagerState: PagerState, count: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val dotColor = MaterialTheme.colorScheme.onPrimaryContainer
+        repeat(count) { index ->
+            val active = pagerState.currentPage == index
+            val dotWidth by animateDpAsState(
+                targetValue = if (active) 20.dp else 6.dp,
+                label = "heroDotWidth"
+            )
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 3.dp)
+                    .height(6.dp)
+                    .width(dotWidth)
+                    .clip(CircleShape)
+                    .background(dotColor.copy(alpha = if (active) 0.9f else 0.3f))
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroPageContent(
+    nextEvent: Event?,
+    events: List<Event>,
+    favoritesInView: Int,
+    nextDateFormatter: DateTimeFormatter,
+    searchQuery: String,
+    buttonLabel: String,
+    onNextEventClick: (Event) -> Unit,
+    onAddClick: () -> Unit,
+    onClearSearchClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(26.dp)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(MaterialTheme.colorScheme.onPrimaryContainer)
+                    )
+                    Text(
+                        text = "UPCOMING MOMENTS",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            letterSpacing = 1.4.sp
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 if (nextEvent != null) {
-                    Button(
-                        onClick = { onNextEventClick(nextEvent) },
-                        modifier = Modifier.height(46.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    ) {
-                        Text("Open next moment", style = MaterialTheme.typography.labelLarge)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                } else if (searchQuery.isNotBlank()) {
-                    OutlinedButton(
-                        onClick = onClearSearchClick,
-                        modifier = Modifier.height(46.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.55f)),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    ) {
-                        Text("Clear search", style = MaterialTheme.typography.labelLarge)
-                    }
+                    Text(
+                        text = nextEvent.displayTitle(),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "${EventDateUtils.nextOccurrenceDate(nextEvent).format(nextDateFormatter)} • ${nextEvent.effectiveCategoryLabel()}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    MetaPill(
+                        text = EventDateUtils.getDetailedCountdownText(nextEvent),
+                        accentColor = resolveEventAccentColor(nextEvent)
+                    )
                 } else {
-                    Button(
-                        onClick = onAddClick,
-                        modifier = Modifier.height(46.dp),
-                        shape = RoundedCornerShape(16.dp)
+                    Text(
+                        text = "Nothing in this view",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 2
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (searchQuery.isNotBlank()) {
+                            "No moments match your search. Try different words, or clear the search."
+                        } else {
+                            "No moments in this window yet. Pick another window above, or add one now."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = events.size.toString(),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "in view",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            imageVector = Icons.Default.Favorite,
+                            contentDescription = "Favorites in view",
+                            tint = FavoriteGold,
+                            modifier = Modifier.size(14.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Add a moment", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = favoritesInView.toString(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
                     }
                 }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (nextEvent != null) {
+            Button(
+                onClick = { onNextEventClick(nextEvent) },
+                modifier = Modifier.height(46.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
+            ) {
+                Text(buttonLabel, style = MaterialTheme.typography.labelLarge)
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        } else if (searchQuery.isNotBlank()) {
+            OutlinedButton(
+                onClick = onClearSearchClick,
+                modifier = Modifier.height(46.dp),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.55f)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            ) {
+                Text("Clear search", style = MaterialTheme.typography.labelLarge)
+            }
+        } else {
+            Button(
+                onClick = onAddClick,
+                modifier = Modifier.height(46.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Add a moment", style = MaterialTheme.typography.labelLarge)
             }
         }
     }

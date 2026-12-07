@@ -4,7 +4,12 @@ import com.eventstracker.security.AppLockSettingsSection
 import com.eventstracker.security.rememberSensitiveAction
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -82,10 +87,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -476,6 +487,67 @@ fun SettingsScreen(
                 )
             }
 
+            val quickTiles = listOf(
+                QuickToggle(
+                    icon = Icons.Default.Notifications,
+                    title = "Notifications",
+                    checked = uiState.notificationsEnabled,
+                    onToggle = { requestNotificationsToggle(!uiState.notificationsEnabled) }
+                ),
+                QuickToggle(
+                    icon = Icons.Default.Timer,
+                    title = "Countdown Notifications",
+                    checked = uiState.countdownNotificationsEnabled,
+                    onToggle = {
+                        viewModel.toggleCountdownNotifications(!uiState.countdownNotificationsEnabled)
+                    }
+                ),
+                QuickToggle(
+                    icon = Icons.Default.CalendarToday,
+                    title = "Calendar Starts On Monday",
+                    checked = uiState.calendarMondayFirst,
+                    onToggle = { viewModel.toggleCalendarMondayFirst(!uiState.calendarMondayFirst) }
+                ),
+                QuickToggle(
+                    icon = Icons.Default.Widgets,
+                    title = "Widget Priority",
+                    checked = uiState.widgetShowFavoritesFirst,
+                    onToggle = {
+                        viewModel.toggleWidgetFavoritesFirst(!uiState.widgetShowFavoritesFirst)
+                    }
+                ),
+                QuickToggle(
+                    icon = Icons.Default.Sync,
+                    title = "Auto Backup",
+                    checked = uiState.autoBackupEnabled,
+                    onToggle = { viewModel.toggleAutoBackup(!uiState.autoBackupEnabled) }
+                )
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                quickTiles.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        pair.forEach { tile ->
+                            QuickToggleTile(
+                                tile = tile,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
             if (!uiState.isLoading &&
                 !uiState.autoBackupEnabled &&
                 uiState.eventCount > 0 &&
@@ -541,32 +613,6 @@ fun SettingsScreen(
 
             SettingsSection(title = "Notifications") {
                 SettingsItem(
-                    icon = Icons.Default.Notifications,
-                    title = "Notifications",
-                    subtitle = if (uiState.notificationsEnabled) "Enabled" else "Disabled",
-                    onClick = { requestNotificationsToggle(!uiState.notificationsEnabled) },
-                    trailing = {
-                        Switch(
-                            checked = uiState.notificationsEnabled,
-                            onCheckedChange = { requestNotificationsToggle(it) }
-                        )
-                    }
-                )
-                SettingsItem(
-                    icon = Icons.Default.Timer,
-                    title = "Countdown Notifications",
-                    subtitle = "Live countdowns for favorite events",
-                    onClick = {
-                        viewModel.toggleCountdownNotifications(!uiState.countdownNotificationsEnabled)
-                    },
-                    trailing = {
-                        Switch(
-                            checked = uiState.countdownNotificationsEnabled,
-                            onCheckedChange = { viewModel.toggleCountdownNotifications(it) }
-                        )
-                    }
-                )
-                SettingsItem(
                     icon = Icons.Default.Alarm,
                     title = "Default Reminder",
                     subtitle = "${uiState.defaultReminderHours} hours before",
@@ -581,44 +627,21 @@ fun SettingsScreen(
                     title = "Theme",
                     subtitle = uiState.theme,
                     onClick = { showThemeDialog = true },
-                    showChevron = true
-                )
-                SettingsItem(
-                    icon = Icons.Default.CalendarToday,
-                    title = "Calendar Starts On",
-                    subtitle = if (uiState.calendarMondayFirst) "Monday" else "Sunday",
-                    onClick = { viewModel.toggleCalendarMondayFirst(!uiState.calendarMondayFirst) },
-                    trailing = {
-                        Switch(
-                            checked = uiState.calendarMondayFirst,
-                            onCheckedChange = { viewModel.toggleCalendarMondayFirst(it) }
-                        )
-                    }
-                )
-                SettingsItem(
-                    icon = Icons.Default.Widgets,
-                    title = "Widget Priority",
-                    subtitle = if (uiState.widgetShowFavoritesFirst) "Favorites first" else "Chronological",
-                    onClick = {
-                        viewModel.toggleWidgetFavoritesFirst(!uiState.widgetShowFavoritesFirst)
-                    },
-                    trailing = {
-                        Switch(
-                            checked = uiState.widgetShowFavoritesFirst,
-                            onCheckedChange = { viewModel.toggleWidgetFavoritesFirst(it) }
-                        )
-                    }
+                    showChevron = true,
+                    blob = true
                 )
             }
 
             SettingsSection(title = "Custom Categories") {
                 if (uiState.customCategories.isEmpty()) {
-                    Text(
-                        text = "No custom categories yet",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                    )
+                    GroupSurface {
+                        Text(
+                            text = "No custom categories yet",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                    }
                 } else {
                     uiState.customCategories.forEach { category ->
                         val accentColor = parseHexColor(
@@ -626,46 +649,48 @@ fun SettingsScreen(
                             MaterialTheme.colorScheme.primary
                         )
                         val iconText = category.icon.ifBlank { EventCategory.OTHER.emoji }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            AccentTile(
-                                emoji = iconText,
-                                accentColor = accentColor,
-                                size = 44.dp,
-                                corner = 16.dp
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = category.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "Custom category",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    authorize("Delete \"${category.name}\"") {
-                                        viewModel.deleteCustomCategory(category.id)
-                                    }
-                                }
+                        GroupSurface {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.DeleteOutline,
-                                    contentDescription = "Delete ${category.name}",
-                                    tint = MaterialTheme.colorScheme.error
+                                AccentTile(
+                                    emoji = iconText,
+                                    accentColor = accentColor,
+                                    size = 44.dp,
+                                    corner = 16.dp
                                 )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = category.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "Custom category",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        authorize("Delete \"${category.name}\"") {
+                                            viewModel.deleteCustomCategory(category.id)
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = "Delete ${category.name}",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
                         }
                     }
@@ -729,26 +754,16 @@ fun SettingsScreen(
                     title = "Export Backup",
                     subtitle = exportSubtitle,
                     onClick = { viewModel.exportEventsToFile() },
-                    showChevron = true
+                    showChevron = true,
+                    blob = true
                 )
                 SettingsItem(
                     icon = Icons.Default.Download,
                     title = "Import Backup",
                     subtitle = "Restore events, categories & settings from JSON",
                     onClick = { viewModel.showImportDialog() },
-                    showChevron = true
-                )
-                SettingsItem(
-                    icon = Icons.Default.Sync,
-                    title = "Auto Backup",
-                    subtitle = "Daily automatic local backup",
-                    onClick = { viewModel.toggleAutoBackup(!uiState.autoBackupEnabled) },
-                    trailing = {
-                        Switch(
-                            checked = uiState.autoBackupEnabled,
-                            onCheckedChange = { viewModel.toggleAutoBackup(it) }
-                        )
-                    }
+                    showChevron = true,
+                    blob = true
                 )
             }
 
@@ -1024,19 +1039,107 @@ fun SettingsSection(
     ) {
         EditorialEyebrow(text = title, color = titleColor)
         Spacer(modifier = Modifier.height(10.dp))
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-            ),
-            shadowElevation = 1.dp
+        // Each row is its own surface; the outer clip rounds the first/last rows
+        // to 20dp while rows keep small inner corners and thin gaps.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp)),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                content()
+            content()
+        }
+    }
+}
+
+@Composable
+private fun GroupSurface(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(5.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        content()
+    }
+}
+
+private class QuickToggle(
+    val icon: ImageVector,
+    val title: String,
+    val checked: Boolean,
+    val onToggle: () -> Unit
+)
+
+@Composable
+private fun QuickToggleTile(
+    tile: QuickToggle,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.95f else 1f,
+        label = "quickTileScale"
+    )
+    val container by animateColorAsState(
+        targetValue = if (tile.checked) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        label = "quickTileContainer"
+    )
+    val content by animateColorAsState(
+        targetValue = if (tile.checked) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        label = "quickTileContent"
+    )
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        modifier = modifier
+            .height(120.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
             }
+            .clip(shape)
+            .background(container)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Switch,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    tile.onToggle()
+                }
+            )
+            .padding(16.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Icon(
+            imageVector = tile.icon,
+            contentDescription = null,
+            tint = content,
+            modifier = Modifier.size(26.dp)
+        )
+        Column {
+            Text(
+                text = tile.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = content,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+            Text(
+                text = if (tile.checked) "On" else "Off",
+                style = MaterialTheme.typography.labelMedium,
+                color = content.copy(alpha = 0.8f),
+                maxLines = 1
+            )
         }
     }
 }
@@ -1049,7 +1152,8 @@ fun SettingsItem(
     onClick: () -> Unit,
     trailing: @Composable (() -> Unit)? = null,
     isDestructive: Boolean = false,
-    showChevron: Boolean = false
+    showChevron: Boolean = false,
+    blob: Boolean = false
 ) {
     val tileContainer = if (isDestructive) {
         MaterialTheme.colorScheme.errorContainer
@@ -1066,54 +1170,79 @@ fun SettingsItem(
     } else {
         MaterialTheme.colorScheme.onSurface
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    val blobColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.07f)
+    val blobModifier = if (blob) {
+        Modifier.drawWithCache {
+            val w = size.width
+            val h = size.height
+            val path = Path().apply {
+                moveTo(w * 0.70f, 0f)
+                cubicTo(w * 0.80f, h * 0.30f, w * 0.95f, h * 0.10f, w, h * 0.25f)
+                lineTo(w, h * 0.80f)
+                cubicTo(w * 0.90f, h * 0.95f, w * 0.80f, h * 0.70f, w * 0.72f, h * 0.60f)
+                cubicTo(w * 0.62f, h * 0.45f, w * 0.62f, h * 0.15f, w * 0.70f, 0f)
+                close()
+            }
+            onDrawBehind { drawPath(path = path, color = blobColor) }
+        }
+    } else {
+        Modifier
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(5.dp),
+        color = MaterialTheme.colorScheme.surface
     ) {
-        Surface(
-            modifier = Modifier.size(44.dp),
-            shape = RoundedCornerShape(16.dp),
-            color = tileContainer
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(blobModifier)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = tileTint,
-                    modifier = Modifier.size(22.dp)
+            Surface(
+                modifier = Modifier.size(44.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = tileContainer
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = tileTint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = titleColor,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
             }
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = titleColor,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
-        }
-        if (trailing != null) {
-            trailing()
-        } else if (showChevron) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
+            if (trailing != null) {
+                trailing()
+            } else if (showChevron) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,6 +62,7 @@ import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.ui.components.BottomNavigationBar
 import com.eventstracker.ui.components.EmptyState
 import com.eventstracker.ui.components.EventCard
+import com.eventstracker.ui.components.staggeredAppear
 import com.eventstracker.ui.components.HeaderIconButton
 import com.eventstracker.ui.components.PageHeader
 import com.eventstracker.ui.components.WishGeneratorDialog
@@ -467,8 +469,9 @@ fun CalendarScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
-                    items(uiState.selectedDateEvents, key = { it.id }) { event ->
+                    itemsIndexed(uiState.selectedDateEvents, key = { _, item -> item.id }) { index, event ->
                         EventCard(
+                            modifier = Modifier.staggeredAppear(index),
                             event = event,
                             onClick = { onNavigateToEditEvent(event.id) },
                             onFavoriteClick = { viewModel.toggleFavorite(event) },
