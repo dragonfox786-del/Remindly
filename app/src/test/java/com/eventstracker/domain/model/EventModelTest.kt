@@ -47,4 +47,47 @@ class EventModelTest {
         assertEquals(ReminderType.DEFAULT, ReminderType.fromHours(1))
         assertEquals(ReminderType.DEFAULT, ReminderType.fromHours(48))
     }
+
+    @Test
+    fun repeatRule_fromString_handlesCaseTrimAndUnknownFallback() {
+        assertEquals(RepeatRule.NONE, RepeatRule.fromString("NONE"))
+        assertEquals(RepeatRule.YEARLY, RepeatRule.fromString("yearly"))
+        assertEquals(RepeatRule.MONTHLY, RepeatRule.fromString("  Monthly  "))
+        assertEquals(RepeatRule.WEEKLY, RepeatRule.fromString("\tweekly\n"))
+
+        assertEquals(RepeatRule.NONE, RepeatRule.fromString(""))
+        assertEquals(RepeatRule.NONE, RepeatRule.fromString("DAILY"))
+    }
+
+    @Test
+    fun repeatRule_defaultFor_matchesCategory() {
+        assertEquals(RepeatRule.YEARLY, RepeatRule.defaultFor(EventCategory.BIRTHDAY))
+        assertEquals(RepeatRule.YEARLY, RepeatRule.defaultFor(EventCategory.ANNIVERSARY))
+        assertEquals(RepeatRule.NONE, RepeatRule.defaultFor(EventCategory.OTHER))
+    }
+
+    @Test
+    fun eventHelpers_effectiveIconAndCategoryLabel_resolveDefaultsAndCustomOverrides() {
+        val defaultBirthday = Event(
+            title = "Alex",
+            category = EventCategory.BIRTHDAY,
+            date = 1_700_000_000_000L
+        )
+        assertEquals(RepeatRule.YEARLY, defaultBirthday.repeatRule)
+        assertEquals(EventCategory.BIRTHDAY.emoji, defaultBirthday.effectiveIcon())
+        assertEquals(EventCategory.BIRTHDAY.displayName, defaultBirthday.effectiveCategoryLabel())
+
+        val customEvent = Event(
+            title = "Team Sync",
+            category = EventCategory.OTHER,
+            date = 1_700_000_000_000L,
+            icon = "💼",
+            repeatRule = RepeatRule.WEEKLY,
+            customCategoryName = "Work"
+        )
+        assertEquals(RepeatRule.NONE, RepeatRule.defaultFor(EventCategory.OTHER))
+        assertEquals(RepeatRule.WEEKLY, customEvent.repeatRule)
+        assertEquals("💼", customEvent.effectiveIcon())
+        assertEquals("Work", customEvent.effectiveCategoryLabel())
+    }
 }

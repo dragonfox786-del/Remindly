@@ -1,7 +1,10 @@
 package com.eventstracker.data.repository
 
+import com.eventstracker.data.local.CustomCategoryDao
+import com.eventstracker.data.local.CustomCategoryEntity
 import com.eventstracker.data.local.EventDao
 import com.eventstracker.data.local.EventEntity
+import com.eventstracker.domain.model.CustomCategory
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.util.EventDateUtils
@@ -14,7 +17,8 @@ import javax.inject.Singleton
 
 @Singleton
 class EventRepository @Inject constructor(
-    private val eventDao: EventDao
+    private val eventDao: EventDao,
+    private val customCategoryDao: CustomCategoryDao
 ) {
     fun getAllEvents(): Flow<List<Event>> =
         eventDao.getAllEvents().map { entities ->
@@ -23,7 +27,14 @@ class EventRepository @Inject constructor(
 
     fun getFavoriteEvents(): Flow<List<Event>> =
         eventDao.getFavoriteEvents().map { entities ->
-            entities.map { it.toDomain() }
+            val zoneId = ZoneId.systemDefault()
+            val today = LocalDate.now(zoneId)
+            entities
+                .map { it.toDomain() }
+                .sortedWith(
+                    compareBy<Event> { EventDateUtils.nextOccurrenceDate(it, today, zoneId) }
+                        .thenBy { it.title.lowercase() }
+                )
         }
 
     fun getEventsByDateRange(startDate: Long, endDate: Long): Flow<List<Event>> =
@@ -93,15 +104,36 @@ class EventRepository @Inject constructor(
         val targetDate = EventDateUtils.toLocalDate(date, zoneId)
         val candidates = eventDao.findByNormalizedTitle(title).map { it.toDomain() }
         return candidates.firstOrNull { existing ->
-            val existingDate = EventDateUtils.toLocalDate(existing.date, zoneId)
-            if (EventDateUtils.isAnnualRecurring(category) && EventDateUtils.isAnnualRecurring(existing.category)) {
-                existingDate.month == targetDate.month && existingDate.dayOfMonth == targetDate.dayOfMonth
+            if (existing.category != category) {
+                false
             } else {
-                existingDate == targetDate
+                val existingDate = EventDateUtils.toLocalDate(existing.date, zoneId)
+                if (EventDateUtils.isAnnualRecurring(category) && EventDateUtils.isAnnualRecurring(existing.category)) {
+                    existingDate.month == targetDate.month && existingDate.dayOfMonth == targetDate.dayOfMonth
+                } else {
+                    existingDate == targetDate
+                }
             }
         }
     }
 
     suspend fun findDuplicate(title: String, date: Long): Event? =
         eventDao.findDuplicate(title, date)?.toDomain()
+
+    fun getCustomCategories(): Flow<List<CustomCategory>> =
+        customCategoryDao.getAllCategories().map { entities ->
+            entities.map { it.toDomain() }
+        }
+
+    suspend fun getCustomCategoriesOnce(): List<CustomCategory> =
+        customCategoryDao.getAllCategoriesOnce().map { it.toDomain() }
+
+    suspend fun insertCustomCategory(category: CustomCategory): Long =
+        customCategoryDao.insertCategory(CustomCategoryEntity.fromDomain(category))
+
+    suspend fun deleteCustomCategory(id: Long) =
+        customCategoryDao.deleteCategoryById(id)
+
+    suspend fun deleteAllCustomCategories() =
+        customCategoryDao.deleteAllCategories()
 }

@@ -32,6 +32,34 @@ enum class ReminderType(val displayName: String, val hours: Int) {
     }
 }
 
+enum class RepeatRule(val displayName: String) {
+    NONE("Does not repeat"),
+    YEARLY("Yearly"),
+    MONTHLY("Monthly"),
+    WEEKLY("Weekly");
+
+    companion object {
+        fun fromString(value: String): RepeatRule {
+            val normalized = value.trim()
+            return entries.find { it.name.equals(normalized, ignoreCase = true) } ?: NONE
+        }
+
+        fun defaultFor(category: EventCategory): RepeatRule =
+            if (category == EventCategory.BIRTHDAY || category == EventCategory.ANNIVERSARY) {
+                YEARLY
+            } else {
+                NONE
+            }
+    }
+}
+
+data class CustomCategory(
+    val id: Long = 0,
+    val name: String,
+    val icon: String,
+    val colorHex: String
+)
+
 data class Event(
     val id: Long = 0,
     val title: String,
@@ -43,8 +71,15 @@ data class Event(
     val icon: String = "",
     val color: String = "",
     val source: String = "manual",
-    val createdAt: Long = System.currentTimeMillis()
-)
+    val createdAt: Long = System.currentTimeMillis(),
+    val repeatRule: RepeatRule = RepeatRule.defaultFor(category),
+    val customCategoryName: String = "",
+    val contactPhone: String = ""
+) {
+    fun effectiveIcon(): String = icon.ifBlank { category.emoji }
+
+    fun effectiveCategoryLabel(): String = customCategoryName.ifBlank { category.displayName }
+}
 
 enum class TimeFilter {
     TODAY,

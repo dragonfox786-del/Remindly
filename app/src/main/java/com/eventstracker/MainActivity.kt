@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.eventstracker.notifications.CountdownNotificationManager
 import com.eventstracker.ui.navigation.RemindlyNavHost
 import com.eventstracker.ui.theme.RemindlyTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -20,12 +21,14 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     private var pendingOpenEventId by mutableStateOf<Long?>(null)
+    private var pendingWishesEventId by mutableStateOf<Long?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) {
             pendingOpenEventId = extractOpenEventId(intent)
+            pendingWishesEventId = extractOpenWishesEventId(intent)
         }
         setContent {
             RemindlyTheme {
@@ -35,7 +38,9 @@ class MainActivity : ComponentActivity() {
                 ) {
                     RemindlyNavHost(
                         initialEventId = pendingOpenEventId,
-                        onInitialEventConsumed = { pendingOpenEventId = null }
+                        initialWishesEventId = pendingWishesEventId,
+                        onInitialEventConsumed = { pendingOpenEventId = null },
+                        onInitialWishesConsumed = { pendingWishesEventId = null }
                     )
                 }
             }
@@ -48,10 +53,21 @@ class MainActivity : ComponentActivity() {
         extractOpenEventId(intent)?.let { eventId ->
             pendingOpenEventId = eventId
         }
+        extractOpenWishesEventId(intent)?.let { eventId ->
+            pendingWishesEventId = eventId
+        }
     }
 
     private fun extractOpenEventId(intent: Intent?): Long? {
         val eventId = intent?.getLongExtra(EXTRA_OPEN_EVENT_ID, -1L) ?: -1L
+        return eventId.takeIf { it > 0L }
+    }
+
+    private fun extractOpenWishesEventId(intent: Intent?): Long? {
+        val eventId = intent?.getLongExtra(
+            CountdownNotificationManager.EXTRA_OPEN_WISHES_EVENT_ID,
+            -1L
+        ) ?: -1L
         return eventId.takeIf { it > 0L }
     }
 

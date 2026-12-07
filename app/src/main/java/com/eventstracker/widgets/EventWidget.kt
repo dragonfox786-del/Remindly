@@ -1,20 +1,26 @@
 package com.eventstracker.widgets
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.LocalSize
+import androidx.glance.action.Action
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionStartActivity as appWidgetActionStartActivity
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
-import androidx.glance.color.ColorProvider
+import androidx.glance.color.ColorProvider as DayNightColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
@@ -27,7 +33,9 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
 import com.eventstracker.MainActivity
+import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.data.repository.EventRepository
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.util.EventDateUtils
@@ -35,8 +43,10 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 class EventWidget : GlanceAppWidget() {
 
@@ -44,7 +54,18 @@ class EventWidget : GlanceAppWidget() {
     @InstallIn(SingletonComponent::class)
     interface WidgetEntryPoint {
         fun eventRepository(): EventRepository
+        fun settingsDataStore(): SettingsDataStore
     }
+
+    private data class WidgetEventItem(
+        val event: Event,
+        val sortDate: LocalDate,
+        val sortMillis: Long
+    )
+
+    override val sizeMode: SizeMode = SizeMode.Responsive(
+        setOf(SMALL_SIZE, MEDIUM_SIZE, LARGE_SIZE)
+    )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val zoneId = ZoneId.systemDefault()
@@ -52,22 +73,58 @@ class EventWidget : GlanceAppWidget() {
         val startOfTodayMillis = today.atStartOfDay(zoneId).toInstant().toEpochMilli()
         val nowMillis = System.currentTimeMillis()
 
-        val events = EntryPointAccessors.fromApplication(
+        val entryPoint = EntryPointAccessors.fromApplication(
             context.applicationContext,
             WidgetEntryPoint::class.java
-        ).eventRepository().getAllEventsOnce()
+        )
+        val events = entryPoint.eventRepository().getAllEventsOnce()
+        val showFavoritesFirst = entryPoint.settingsDataStore().widgetShowFavoritesFirst.first()
 
-        val upcomingEvents = events
-            .map { event -> event to EventDateUtils.nextOccurrenceMillis(event, nowMillis, zoneId) }
-            .filter { (_, nextMillis) -> nextMillis >= startOfTodayMillis }
-            .sortedBy { (_, nextMillis) -> nextMillis }
-            .take(3)
-            .map { (event, _) -> event }
+        val comparator = if (showFavoritesFirst) {
+            compareBy<WidgetEventItem> { it.sortDate }
+                .thenByDescending { it.event.isFavorite }
+                .thenBy { it.sortMillis }
+                .thenBy { it.event.title.lowercase(Locale.US) }
+        } else {
+            compareBy<WidgetEventItem> { it.sortMillis }
+                .thenBy { it.event.title.lowercase(Locale.US) }
+        }
+
+        val upcomingItems = events.mapNotNull { event ->
+            val occurrenceDate = EventDateUtils.nextOccurrenceDate(event, today, zoneId)
+            if (occurrenceDate.isBefore(today)) {
+                null
+            } else {
+                val rawMillis = EventDateUtils.nextOccurrenceMillis(
+                    event = event,
+                    nowMillis = startOfTodayMillis,
+                    zoneId = zoneId
+                )
+                val sortMillis = if (occurrenceDate == today &&
+                    EventDateUtils.toLocalDate(rawMillis, zoneId).isAfter(today)
+                ) {
+                    startOfTodayMillis
+                } else {
+                    rawMillis
+                }
+                WidgetEventItem(
+                    event = event,
+                    sortDate = occurrenceDate,
+                    sortMillis = sortMillis
+                )
+            }
+        }.sortedWith(comparator)
+
+        val upcomingEvents = upcomingItems.take(5).map { it.event }
+        val totalFavoritesCount = upcomingItems.count { it.event.isFavorite }
 
         provideContent {
             EventWidgetContent(
+                context = context,
                 upcomingEvents = upcomingEvents,
+                totalFavoritesCount = totalFavoritesCount,
                 today = today,
+                nowMillis = nowMillis,
                 zoneId = zoneId
             )
         }
@@ -75,23 +132,175 @@ class EventWidget : GlanceAppWidget() {
 
     @Composable
     private fun EventWidgetContent(
+        context: Context,
         upcomingEvents: List<Event>,
+        totalFavoritesCount: Int,
         today: LocalDate,
+        nowMillis: Long,
         zoneId: ZoneId
     ) {
-        val widgetBackground = ColorProvider(
+        val size = LocalSize.current
+        val widgetBackground = DayNightColorProvider(
             day = Color(0xFF6750A4),
             night = Color(0xFF6750A4)
         )
-        val whiteColor = ColorProvider(
+        val cardBackground = DayNightColorProvider(
+            day = Color(0x22FFFFFF),
+            night = Color(0x22FFFFFF)
+        )
+        val whiteColor = DayNightColorProvider(
             day = Color.White,
             night = Color.White
         )
-        val secondaryWhiteColor = ColorProvider(
+        val secondaryWhiteColor = DayNightColorProvider(
             day = Color(0xFFEADDFF),
             night = Color(0xFFEADDFF)
         )
+        val goldColor = DayNightColorProvider(
+            day = Color(0xFFFFD700),
+            night = Color(0xFFFFD700)
+        )
 
+        when {
+            size.width < 200.dp -> {
+                SmallWidgetContent(
+                    context = context,
+                    nextEvent = upcomingEvents.firstOrNull(),
+                    nowMillis = nowMillis,
+                    zoneId = zoneId,
+                    widgetBackground = widgetBackground,
+                    whiteColor = whiteColor,
+                    secondaryWhiteColor = secondaryWhiteColor,
+                    goldColor = goldColor
+                )
+            }
+            size.height < 200.dp -> {
+                MediumWidgetContent(
+                    context = context,
+                    upcomingEvents = upcomingEvents.take(3),
+                    today = today,
+                    zoneId = zoneId,
+                    widgetBackground = widgetBackground,
+                    whiteColor = whiteColor,
+                    secondaryWhiteColor = secondaryWhiteColor,
+                    goldColor = goldColor
+                )
+            }
+            else -> {
+                LargeWidgetContent(
+                    context = context,
+                    upcomingEvents = upcomingEvents.take(5),
+                    totalFavoritesCount = totalFavoritesCount,
+                    nowMillis = nowMillis,
+                    zoneId = zoneId,
+                    widgetBackground = widgetBackground,
+                    cardBackground = cardBackground,
+                    whiteColor = whiteColor,
+                    secondaryWhiteColor = secondaryWhiteColor,
+                    goldColor = goldColor
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun SmallWidgetContent(
+        context: Context,
+        nextEvent: Event?,
+        nowMillis: Long,
+        zoneId: ZoneId,
+        widgetBackground: ColorProvider,
+        whiteColor: ColorProvider,
+        secondaryWhiteColor: ColorProvider,
+        goldColor: ColorProvider
+    ) {
+        val clickAction = if (nextEvent != null) {
+            openEventAction(context, nextEvent.id)
+        } else {
+            actionStartActivity<MainActivity>()
+        }
+
+        Column(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .background(widgetBackground)
+                .padding(12.dp)
+                .clickable(clickAction),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalAlignment = Alignment.Start
+        ) {
+            if (nextEvent == null) {
+                Text(
+                    text = "🎉",
+                    style = TextStyle(fontSize = 22.sp, color = whiteColor)
+                )
+                Spacer(modifier = GlanceModifier.height(4.dp))
+                Text(
+                    text = "Remindly",
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = whiteColor
+                    ),
+                    maxLines = 1
+                )
+                Text(
+                    text = "No upcoming events",
+                    style = TextStyle(fontSize = 11.sp, color = secondaryWhiteColor),
+                    maxLines = 2
+                )
+            } else {
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = nextEvent.effectiveIcon(),
+                        style = TextStyle(fontSize = 20.sp, color = whiteColor)
+                    )
+                    if (nextEvent.isFavorite) {
+                        Spacer(modifier = GlanceModifier.width(4.dp))
+                        Text(
+                            text = "⭐",
+                            style = TextStyle(fontSize = 12.sp, color = goldColor)
+                        )
+                    }
+                }
+                Spacer(modifier = GlanceModifier.height(6.dp))
+                Text(
+                    text = nextEvent.title,
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = whiteColor
+                    ),
+                    maxLines = 2
+                )
+                Spacer(modifier = GlanceModifier.height(4.dp))
+                Text(
+                    text = "⏳ ${EventDateUtils.getDetailedCountdownText(nextEvent, nowMillis, zoneId)}",
+                    style = TextStyle(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = secondaryWhiteColor
+                    ),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun MediumWidgetContent(
+        context: Context,
+        upcomingEvents: List<Event>,
+        today: LocalDate,
+        zoneId: ZoneId,
+        widgetBackground: ColorProvider,
+        whiteColor: ColorProvider,
+        secondaryWhiteColor: ColorProvider,
+        goldColor: ColorProvider
+    ) {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
@@ -109,6 +318,100 @@ class EventWidget : GlanceAppWidget() {
                     color = whiteColor
                 )
             )
+            Spacer(modifier = GlanceModifier.height(6.dp))
+
+            if (upcomingEvents.isEmpty()) {
+                Text(
+                    text = "No upcoming events",
+                    style = TextStyle(
+                        fontSize = 13.sp,
+                        color = secondaryWhiteColor
+                    )
+                )
+            } else {
+                upcomingEvents.forEach { event ->
+                    Row(
+                        modifier = GlanceModifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp)
+                            .clickable(openEventAction(context, event.id)),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (event.isFavorite) {
+                                "${event.effectiveIcon()} ⭐ ${event.title}"
+                            } else {
+                                "${event.effectiveIcon()} ${event.title}"
+                            },
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = whiteColor
+                            ),
+                            maxLines = 1,
+                            modifier = GlanceModifier.defaultWeight()
+                        )
+                        Spacer(modifier = GlanceModifier.width(8.dp))
+                        Text(
+                            text = EventDateUtils.getCountdownText(event, today, zoneId),
+                            style = TextStyle(
+                                fontSize = 12.sp,
+                                color = if (event.isFavorite) goldColor else secondaryWhiteColor
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun LargeWidgetContent(
+        context: Context,
+        upcomingEvents: List<Event>,
+        totalFavoritesCount: Int,
+        nowMillis: Long,
+        zoneId: ZoneId,
+        widgetBackground: ColorProvider,
+        cardBackground: ColorProvider,
+        whiteColor: ColorProvider,
+        secondaryWhiteColor: ColorProvider,
+        goldColor: ColorProvider
+    ) {
+        Column(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .background(widgetBackground)
+                .padding(14.dp)
+                .clickable(actionStartActivity<MainActivity>()),
+            verticalAlignment = Alignment.Top,
+            horizontalAlignment = Alignment.Start
+        ) {
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "🎉 Remindly",
+                    style = TextStyle(
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = whiteColor
+                    ),
+                    modifier = GlanceModifier.defaultWeight()
+                )
+                if (totalFavoritesCount > 0) {
+                    Text(
+                        text = "⭐ $totalFavoritesCount Fav",
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = goldColor
+                        )
+                    )
+                }
+            }
             Spacer(modifier = GlanceModifier.height(8.dp))
 
             if (upcomingEvents.isEmpty()) {
@@ -124,35 +427,60 @@ class EventWidget : GlanceAppWidget() {
                     Row(
                         modifier = GlanceModifier
                             .fillMaxWidth()
-                            .padding(vertical = 3.dp),
+                            .padding(vertical = 3.dp)
+                            .background(cardBackground)
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .clickable(openEventAction(context, event.id)),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "${event.category.emoji} ${event.title}",
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = whiteColor
-                            ),
-                            maxLines = 1,
-                            modifier = GlanceModifier.defaultWeight()
+                            text = event.effectiveIcon(),
+                            style = TextStyle(fontSize = 15.sp, color = whiteColor)
                         )
                         Spacer(modifier = GlanceModifier.width(8.dp))
-                        Text(
-                            text = EventDateUtils.getCountdownText(event, today, zoneId),
-                            style = TextStyle(
-                                fontSize = 12.sp,
-                                color = secondaryWhiteColor
-                            ),
-                            maxLines = 1
-                        )
+                        Column(
+                            modifier = GlanceModifier.defaultWeight(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (event.isFavorite) "⭐ ${event.title}" else event.title,
+                                style = TextStyle(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = whiteColor
+                                ),
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "⏳ ${EventDateUtils.getDetailedCountdownText(event, nowMillis, zoneId)}",
+                                style = TextStyle(
+                                    fontSize = 11.sp,
+                                    color = secondaryWhiteColor
+                                ),
+                                maxLines = 1
+                            )
+                        }
                     }
+                    Spacer(modifier = GlanceModifier.height(4.dp))
                 }
             }
         }
     }
 
+    private fun openEventAction(context: Context, eventId: Long): Action {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = "com.eventstracker.OPEN_EVENT_$eventId"
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_OPEN_EVENT_ID, eventId)
+        }
+        return appWidgetActionStartActivity(intent)
+    }
+
     companion object {
+        private val SMALL_SIZE = DpSize(110.dp, 110.dp)
+        private val MEDIUM_SIZE = DpSize(240.dp, 110.dp)
+        private val LARGE_SIZE = DpSize(240.dp, 220.dp)
+
         suspend fun updateAllWidgets(context: Context) {
             try {
                 EventWidget().updateAll(context)

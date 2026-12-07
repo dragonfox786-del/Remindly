@@ -2,6 +2,7 @@ package com.eventstracker.domain.util
 
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
+import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.model.TimeFilter
 import com.eventstracker.domain.util.EventDateUtils.ParsedContactDate
 import org.junit.Assert.assertEquals
@@ -29,13 +30,15 @@ class EventDateUtilsTest {
         category: EventCategory = EventCategory.BIRTHDAY,
         hour: Int = 9,
         minute: Int = 0,
-        zoneId: ZoneId = utcZone
+        zoneId: ZoneId = utcZone,
+        repeatRule: RepeatRule = RepeatRule.defaultFor(category)
     ): Event = Event(
         id = 1L,
         title = "Test Event",
         category = category,
         date = EventDateUtils.toLocalEventMillis(date, hour = hour, minute = minute, zoneId = zoneId),
-        createdAt = 0L
+        createdAt = 0L,
+        repeatRule = repeatRule
     )
 
     // --- parseContactBirthday ---
@@ -74,6 +77,38 @@ class EventDateUtilsTest {
             ParsedContactDate(month = 5, day = 14, year = null),
             EventDateUtils.parseContactBirthday("  --0514  ")
         )
+        assertEquals(
+            ParsedContactDate(month = 5, day = 14, year = null),
+            EventDateUtils.parseContactBirthday("05/14")
+        )
+        assertEquals(
+            ParsedContactDate(month = 5, day = 14, year = 1995),
+            EventDateUtils.parseContactBirthday("14/05/1995")
+        )
+        assertEquals(
+            ParsedContactDate(month = 5, day = 14, year = 1995),
+            EventDateUtils.parseContactBirthday("05-14-1995")
+        )
+        assertEquals(
+            ParsedContactDate(month = 5, day = 4, year = 1995),
+            EventDateUtils.parseContactBirthday("04/05/1995")
+        )
+        assertEquals(
+            ParsedContactDate(month = 5, day = 14, year = 1995),
+            EventDateUtils.parseContactBirthday("May 14, 1995")
+        )
+        assertEquals(
+            ParsedContactDate(month = 5, day = 14, year = 1995),
+            EventDateUtils.parseContactBirthday("14 May 1995")
+        )
+        assertEquals(
+            ParsedContactDate(month = 5, day = 14, year = null),
+            EventDateUtils.parseContactBirthday("May 14")
+        )
+        assertEquals(
+            ParsedContactDate(month = 5, day = 14, year = null),
+            EventDateUtils.parseContactBirthday("14 May")
+        )
     }
 
     @Test
@@ -85,9 +120,16 @@ class EventDateUtilsTest {
             "2000-13-01",
             "2000-02-30",
             "--02-30",
+            "1995-02-29",
             "1995-00-10",
             "1995-04-31",
-            "0000-05-14"
+            "0000-05-14",
+            "14/13/1995",
+            "32/05/1995",
+            "05/14/0000",
+            "Feb 30, 2000",
+            "31 April 1995",
+            "Notamonth 14, 1995"
         )
         invalidInputs.forEach { input ->
             assertNull("Expected null for invalid input '$input'", EventDateUtils.parseContactBirthday(input))
@@ -290,10 +332,103 @@ class EventDateUtilsTest {
         assertEquals("In 7 days", EventDateUtils.getCountdownText(futureEvent, today, utcZone))
 
         val pastOtherOneDay = eventAt(today.minusDays(1), EventCategory.OTHER, zoneId = utcZone)
-        assertEquals("1 days ago", EventDateUtils.getCountdownText(pastOtherOneDay, today, utcZone))
+        assertEquals("1 day ago", EventDateUtils.getCountdownText(pastOtherOneDay, today, utcZone))
 
         val pastOtherFiveDays = eventAt(today.minusDays(5), EventCategory.OTHER, zoneId = utcZone)
         assertEquals("5 days ago", EventDateUtils.getCountdownText(pastOtherFiveDays, today, utcZone))
+    }
+
+    @Test
+    fun repeatRule_monthlyAndWeekly_occursOnDateAndNextOccurrence() {
+        val monthlyEndOfMonth = eventAt(
+            date = LocalDate.of(2026, 1, 31),
+            category = EventCategory.OTHER,
+            hour = 9,
+            zoneId = utcZone,
+            repeatRule = RepeatRule.MONTHLY
+        )
+        assertTrue(EventDateUtils.isRecurring(monthlyEndOfMonth))
+        assertFalse(EventDateUtils.occursOnDate(monthlyEndOfMonth, LocalDate.of(2025, 12, 31), utcZone))
+        assertTrue(EventDateUtils.occursOnDate(monthlyEndOfMonth, LocalDate.of(2026, 1, 31), utcZone))
+        assertTrue(EventDateUtils.occursOnDate(monthlyEndOfMonth, LocalDate.of(2026, 2, 28), utcZone))
+        assertFalse(EventDateUtils.occursOnDate(monthlyEndOfMonth, LocalDate.of(2026, 3, 28), utcZone))
+        assertTrue(EventDateUtils.occursOnDate(monthlyEndOfMonth, LocalDate.of(2026, 3, 31), utcZone))
+        assertTrue(EventDateUtils.occursOnDate(monthlyEndOfMonth, LocalDate.of(2026, 4, 30), utcZone))
+
+        assertEquals(
+            LocalDate.of(2026, 2, 28),
+            EventDateUtils.nextOccurrenceDate(monthlyEndOfMonth, LocalDate.of(2026, 2, 10), utcZone)
+        )
+        assertEquals(
+            LocalDate.of(2026, 3, 31),
+            EventDateUtils.nextOccurrenceDate(monthlyEndOfMonth, LocalDate.of(2026, 3, 1), utcZone)
+        )
+        val feb28AfterNine = ZonedDateTime.of(LocalDate.of(2026, 2, 28), LocalTime.of(10, 0), utcZone)
+            .toInstant().toEpochMilli()
+        assertEquals(
+            EventDateUtils.toLocalEventMillis(LocalDate.of(2026, 3, 31), hour = 9, zoneId = utcZone),
+            EventDateUtils.nextOccurrenceMillis(monthlyEndOfMonth, feb28AfterNine, utcZone)
+        )
+
+        val weeklyEvent = eventAt(
+            date = LocalDate.of(2026, 6, 1),
+            category = EventCategory.OTHER,
+            hour = 9,
+            zoneId = utcZone,
+            repeatRule = RepeatRule.WEEKLY
+        )
+        assertTrue(EventDateUtils.occursOnDate(weeklyEvent, LocalDate.of(2026, 6, 1), utcZone))
+        assertTrue(EventDateUtils.occursOnDate(weeklyEvent, LocalDate.of(2026, 6, 15), utcZone))
+        assertFalse(EventDateUtils.occursOnDate(weeklyEvent, LocalDate.of(2026, 6, 16), utcZone))
+        assertFalse(EventDateUtils.occursOnDate(weeklyEvent, LocalDate.of(2026, 5, 25), utcZone))
+        assertEquals(
+            LocalDate.of(2026, 6, 15),
+            EventDateUtils.nextOccurrenceDate(weeklyEvent, LocalDate.of(2026, 6, 9), utcZone)
+        )
+        val jun8AtTen = ZonedDateTime.of(LocalDate.of(2026, 6, 8), LocalTime.of(10, 0), utcZone)
+            .toInstant().toEpochMilli()
+        assertEquals(
+            EventDateUtils.toLocalEventMillis(LocalDate.of(2026, 6, 15), hour = 9, zoneId = utcZone),
+            EventDateUtils.nextOccurrenceMillis(weeklyEvent, jun8AtTen, utcZone)
+        )
+
+        val nonRecurringBirthday = eventAt(
+            date = LocalDate.of(2025, 6, 10),
+            category = EventCategory.BIRTHDAY,
+            zoneId = utcZone,
+            repeatRule = RepeatRule.NONE
+        )
+        assertFalse(EventDateUtils.isRecurring(nonRecurringBirthday))
+        assertFalse(EventDateUtils.occursOnDate(nonRecurringBirthday, LocalDate.of(2026, 6, 10), utcZone))
+        assertEquals(
+            LocalDate.of(2025, 6, 10),
+            EventDateUtils.nextOccurrenceDate(nonRecurringBirthday, LocalDate.of(2026, 6, 10), utcZone)
+        )
+    }
+
+    @Test
+    fun getDetailedCountdownText_formatsSameDayTomorrowAndFallback() {
+        val today = LocalDate.of(2026, 6, 15)
+        val todayEvent = eventAt(today, EventCategory.OTHER, hour = 9, minute = 0, zoneId = utcZone)
+
+        val twoHoursFifteenBefore = ZonedDateTime.of(today, LocalTime.of(6, 45), utcZone).toInstant().toEpochMilli()
+        assertEquals("In 2h 15m", EventDateUtils.getDetailedCountdownText(todayEvent, twoHoursFifteenBefore, utcZone))
+
+        val thirtyMinsBefore = ZonedDateTime.of(today, LocalTime.of(8, 30), utcZone).toInstant().toEpochMilli()
+        assertEquals("In 30m", EventDateUtils.getDetailedCountdownText(todayEvent, thirtyMinsBefore, utcZone))
+
+        val afterEventToday = ZonedDateTime.of(today, LocalTime.of(10, 0), utcZone).toInstant().toEpochMilli()
+        assertEquals("Today!", EventDateUtils.getDetailedCountdownText(todayEvent, afterEventToday, utcZone))
+
+        val tomorrowEvent = eventAt(today.plusDays(1), EventCategory.OTHER, hour = 9, minute = 0, zoneId = utcZone)
+        val todayAtSixAm = ZonedDateTime.of(today, LocalTime.of(6, 0), utcZone).toInstant().toEpochMilli()
+        assertEquals("1 day 3h left", EventDateUtils.getDetailedCountdownText(tomorrowEvent, todayAtSixAm, utcZone))
+
+        val todayAtNineAm = ZonedDateTime.of(today, LocalTime.of(9, 0), utcZone).toInstant().toEpochMilli()
+        assertEquals("Tomorrow", EventDateUtils.getDetailedCountdownText(tomorrowEvent, todayAtNineAm, utcZone))
+
+        val fiveDaysEvent = eventAt(today.plusDays(5), EventCategory.OTHER, hour = 9, minute = 0, zoneId = utcZone)
+        assertEquals("In 5 days", EventDateUtils.getDetailedCountdownText(fiveDaysEvent, todayAtNineAm, utcZone))
     }
 
     // --- datePickerUtcMillisToLocalEventMillis & localEventMillisToDatePickerUtcMillis ---

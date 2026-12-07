@@ -20,6 +20,9 @@ import com.eventstracker.R
 import com.eventstracker.RemindlyApp
 import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.data.repository.EventRepository
+import com.eventstracker.domain.model.Event
+import com.eventstracker.domain.model.EventCategory
+import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.ui.permissions.PermissionHelper
 import com.eventstracker.ui.theme.AnniversaryPurple
 import com.eventstracker.ui.theme.BirthdayOrange
@@ -48,30 +51,55 @@ class ReminderReceiver : BroadcastReceiver() {
     lateinit var settingsDataStore: SettingsDataStore
 
     override fun onReceive(context: Context, intent: Intent) {
-        val eventId = intent.getLongExtra("event_id", -1L)
+        val eventId = intent.getLongExtra(ReminderScheduler.EXTRA_EVENT_ID, -1L)
         if (eventId <= 0L) return
 
-        val eventTitle = intent.getStringExtra("event_title") ?: "Event"
-        val eventCategory = intent.getStringExtra("event_category") ?: "OTHER"
-
-        val categoryColor = when (eventCategory) {
-            "BIRTHDAY" -> BirthdayOrange
-            "ANNIVERSARY" -> AnniversaryPurple
-            else -> OtherBlue
-        }
+        val fallbackTitle = intent.getStringExtra(ReminderScheduler.EXTRA_EVENT_TITLE) ?: "Event"
+        val fallbackCategoryName = intent.getStringExtra(ReminderScheduler.EXTRA_EVENT_CATEGORY) ?: "OTHER"
+        val fallbackIcon = intent.getStringExtra(ReminderScheduler.EXTRA_EVENT_ICON).orEmpty()
+        val occurrenceMillis = intent.getLongExtra(ReminderScheduler.EXTRA_OCCURRENCE_MILLIS, -1L)
+        val isDefault24h = intent.getBooleanExtra(ReminderScheduler.EXTRA_IS_DEFAULT_24H, false)
+        val isSnooze = intent.getBooleanExtra(ReminderScheduler.EXTRA_IS_SNOOZE, false)
 
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
+                val event = eventRepository.getEventById(eventId)
+                val category = event?.category ?: EventCategory.fromString(fallbackCategoryName)
+                val title = event?.title ?: fallbackTitle
+                val icon = event?.effectiveIcon()
+                    ?: fallbackIcon.ifBlank { category.emoji }
+
+                val categoryColor = runCatching {
+                    val rawColor = event?.color?.trim().orEmpty()
+                    if (rawColor.isNotEmpty()) Color(android.graphics.Color.parseColor(rawColor))
+                    else null
+                }.getOrNull() ?: when (category) {
+                    EventCategory.BIRTHDAY -> BirthdayOrange
+                    EventCategory.ANNIVERSARY -> AnniversaryPurple
+                    EventCategory.OTHER -> OtherBlue
+                }
+
                 if (settingsDataStore.notificationsEnabled.first() &&
                     PermissionHelper.hasNotificationPermission(context)
                 ) {
-                    showNotification(context, eventId, eventTitle, categoryColor)
+                    showNotification(
+                        context = context,
+                        eventId = eventId,
+                        icon = icon,
+                        title = title,
+                        categoryColor = categoryColor,
+                        event = event,
+                        occurrenceMillis = occurrenceMillis
+                    )
                 }
 
-                val event = eventRepository.getEventById(eventId)
-                if (event != null) {
-                    reminderScheduler.scheduleReminder(event)
+                if (event != null && !isSnooze) {
+                    reminderScheduler.scheduleReminder(
+                        event = event,
+                        fromDefault24hTrigger = isDefault24h,
+                        triggeredOccurrenceMillis = occurrenceMillis
+                    )
                 }
             } finally {
                 pendingResult.finish()
@@ -82,35 +110,136 @@ class ReminderReceiver : BroadcastReceiver() {
     private fun showNotification(
         context: Context,
         eventId: Long,
+        icon: String,
         title: String,
-        categoryColor: Color
+        categoryColor: Color,
+        event: Event?,
+        occurrenceMillis: Long
     ) {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra("open_event_id", eventId)
+        val notificationId = eventId.toInt()
+        val nowMillis = System.currentTimeMillis()
+        val resolvedOccurrenceMillis = when {
+            occurrenceMillis > 0L -> occurrenceMillis
+            event != null -> EventDateUtils.nextOccurrenceMillis(event, nowMillis)
+            else -> -1L
         }
 
-        val pendingIntent = PendingIntent.getActivity(
+        val contentIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_OPEN_EVENT_ID, eventId)
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
             context,
             eventId.toInt(),
-            intent,
+            contentIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val wishesIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(CountdownNotificationManager.EXTRA_OPEN_WISHES_EVENT_ID, eventId)
+        }
+        val wishesPendingIntent = PendingIntent.getActivity(
+            context,
+            (eventId.hashCode() * 31) + REQUEST_OFFSET_WISHES,
+            wishesIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val snoozeIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_SNOOZE
+            putExtra(NotificationActionReceiver.EXTRA_EVENT_ID, eventId)
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        }
+        val snoozePendingIntent = PendingIntent.getBroadcast(
+            context,
+            (eventId.hashCode() * 31) + REQUEST_OFFSET_SNOOZE,
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val dismissIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_DISMISS
+            putExtra(NotificationActionReceiver.EXTRA_EVENT_ID, eventId)
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+            if (resolvedOccurrenceMillis > 0L) {
+                putExtra(NotificationActionReceiver.EXTRA_OCCURRENCE_MILLIS, resolvedOccurrenceMillis)
+            }
+        }
+        val dismissPendingIntent = PendingIntent.getBroadcast(
+            context,
+            (eventId.hashCode() * 31) + REQUEST_OFFSET_DISMISS,
+            dismissIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val contentText = formatReminderContentText(event, resolvedOccurrenceMillis, nowMillis)
+        val expandedText = buildString {
+            append(contentText)
+            if (event != null && event.reminderType.hours < 24) {
+                append("\n🔔 Reminder repeats every ${event.reminderType.hours}h")
+            }
+            if (!event?.notes.isNullOrBlank()) {
+                append("\n")
+                append(event!!.notes.trim())
+            }
+        }
+
         val notification = NotificationCompat.Builder(context, RemindlyApp.REMINDER_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("🎉 $title")
-            .setContentText("Event is coming up!")
+            .setContentTitle("$icon $title")
+            .setContentText(contentText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
             .setColor(categoryColor.toArgb())
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setContentIntent(pendingIntent)
+            .setContentIntent(contentPendingIntent)
+            .addAction(R.drawable.ic_notification, "Send Wishes", wishesPendingIntent)
+            .addAction(R.drawable.ic_notification, "Snooze 1h", snoozePendingIntent)
+            .addAction(R.drawable.ic_notification, "Dismiss", dismissPendingIntent)
             .setAutoCancel(true)
             .build()
 
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(eventId.toInt(), notification)
+        notificationManager.notify(notificationId, notification)
+    }
+
+    private fun formatReminderContentText(
+        event: Event?,
+        occurrenceMillis: Long,
+        nowMillis: Long
+    ): String {
+        if (occurrenceMillis <= 0L) {
+            return event?.let { EventDateUtils.getDetailedCountdownText(it, nowMillis) }
+                ?: "Event is coming up!"
+        }
+        val remainingMillis = occurrenceMillis - nowMillis
+        return when {
+            remainingMillis <= 60_000L -> "Today!"
+            remainingMillis < 3_600_000L -> {
+                val minutes = maxOf(1L, (remainingMillis + 30_000L) / 60_000L)
+                "Starts in ${minutes}m"
+            }
+            remainingMillis <= 24 * 3_600_000L + 60_000L -> {
+                val totalMinutes = (remainingMillis + 30_000L) / 60_000L
+                val hours = totalMinutes / 60L
+                val minutes = totalMinutes % 60L
+                if (minutes == 0L) {
+                    "Starts in ${hours}h"
+                } else {
+                    "Starts in ${hours}h ${minutes}m"
+                }
+            }
+            event != null -> EventDateUtils.getDetailedCountdownText(event, nowMillis)
+            else -> "Event is coming up!"
+        }
+    }
+
+    companion object {
+        private const val REQUEST_OFFSET_WISHES = 101
+        private const val REQUEST_OFFSET_SNOOZE = 102
+        private const val REQUEST_OFFSET_DISMISS = 103
     }
 }
 
@@ -119,13 +248,15 @@ class RescheduleRemindersWorker @AssistedInject constructor(
     @Assisted private val context: Context,
     @Assisted workerParams: androidx.work.WorkerParameters,
     private val eventRepository: EventRepository,
-    private val reminderScheduler: ReminderScheduler
+    private val reminderScheduler: ReminderScheduler,
+    private val countdownNotificationManager: CountdownNotificationManager
 ) : CoroutineWorker(context, workerParams) {
 
     override suspend fun doWork(): Result {
         return try {
             val events = eventRepository.getAllEventsOnce()
             reminderScheduler.rescheduleAll(events)
+            countdownNotificationManager.refreshCountdowns()
             EventWidget.updateAllWidgets(context)
             Result.success()
         } catch (e: Exception) {

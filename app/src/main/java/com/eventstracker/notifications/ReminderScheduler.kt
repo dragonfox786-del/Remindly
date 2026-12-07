@@ -22,24 +22,51 @@ class ReminderScheduler @Inject constructor(
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-    suspend fun scheduleReminder(event: Event) {
+    suspend fun scheduleReminder(
+        event: Event,
+        fromDefault24hTrigger: Boolean = false,
+        triggeredOccurrenceMillis: Long = -1L
+    ) {
         cancelReminder(event.id)
 
         if (!settingsDataStore.notificationsEnabled.first()) return
 
         val now = System.currentTimeMillis()
-        val occurrenceMillis = EventDateUtils.nextOccurrenceMillis(event, now)
-        if (!EventDateUtils.isAnnualRecurring(event.category) && occurrenceMillis <= now) return
+        var effectiveNow = now
+
+        if (fromDefault24hTrigger && event.reminderType == ReminderType.DEFAULT) {
+            if (!EventDateUtils.isRecurring(event)) {
+                // One-time event already fired its 24h-before reminder; do not schedule a duplicate 0h alarm.
+                return
+            }
+            val baseOccurrence = if (triggeredOccurrenceMillis > 0L) {
+                triggeredOccurrenceMillis
+            } else {
+                EventDateUtils.nextOccurrenceMillis(event, now)
+            }
+            if (baseOccurrence - now < TWENTY_FOUR_HOURS_MILLIS + CLOCK_DRIFT_GRACE_MILLIS) {
+                effectiveNow = maxOf(now, baseOccurrence + OCCURRENCE_ADVANCE_MILLIS)
+            }
+        } else if (triggeredOccurrenceMillis > 0L && now >= triggeredOccurrenceMillis - 5_000L) {
+            if (!EventDateUtils.isRecurring(event)) {
+                return
+            }
+            effectiveNow = maxOf(now, triggeredOccurrenceMillis + OCCURRENCE_ADVANCE_MILLIS)
+        }
+
+        val occurrenceMillis = EventDateUtils.nextOccurrenceMillis(event, effectiveNow)
+        if (!EventDateUtils.isRecurring(event) && occurrenceMillis <= effectiveNow) return
 
         if (event.reminderType == ReminderType.DEFAULT) {
-            val trigger = occurrenceMillis - (24 * 3600000L)
+            val trigger = occurrenceMillis - TWENTY_FOUR_HOURS_MILLIS
             when {
                 trigger > now -> {
                     scheduleAlarmForEvent(
                         event = event,
                         triggerTime = trigger,
                         occurrenceMillis = occurrenceMillis,
-                        isRepeating = false
+                        isRepeating = false,
+                        isDefault24h = true
                     )
                 }
                 occurrenceMillis > now -> {
@@ -47,29 +74,55 @@ class ReminderScheduler @Inject constructor(
                         event = event,
                         triggerTime = occurrenceMillis,
                         occurrenceMillis = occurrenceMillis,
-                        isRepeating = false
+                        isRepeating = false,
+                        isDefault24h = false
                     )
                 }
             }
         } else {
-            val interval = event.reminderType.hours * 3600000L
+            val interval = event.reminderType.hours * 3_600_000L
             if (interval <= 0L) return
 
-            val windowStart = occurrenceMillis - (24 * 3600000L)
+            val windowStart = occurrenceMillis - TWENTY_FOUR_HOURS_MILLIS
             var trigger = windowStart
-            while (trigger <= now) {
+            while (trigger <= effectiveNow) {
                 trigger += interval
             }
 
-            if (trigger <= occurrenceMillis) {
+            if (trigger <= occurrenceMillis && trigger > now) {
                 scheduleAlarmForEvent(
                     event = event,
                     triggerTime = trigger,
                     occurrenceMillis = occurrenceMillis,
-                    isRepeating = true
+                    isRepeating = true,
+                    isDefault24h = false
                 )
             }
         }
+    }
+
+    fun scheduleSnooze(event: Event, delayMillis: Long = 3_600_000L) {
+        val now = System.currentTimeMillis()
+        val triggerTime = now + delayMillis.coerceAtLeast(60_000L)
+        val occurrenceMillis = EventDateUtils.nextOccurrenceMillis(event, now)
+
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            putExtra(EXTRA_EVENT_ID, event.id)
+            putExtra(EXTRA_EVENT_TITLE, event.title)
+            putExtra(EXTRA_EVENT_CATEGORY, event.category.name)
+            putExtra(EXTRA_EVENT_ICON, event.effectiveIcon())
+            putExtra(EXTRA_OCCURRENCE_MILLIS, occurrenceMillis)
+            putExtra(EXTRA_IS_SNOOZE, true)
+        }
+
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            requestCodeFor(event.id, SLOT_SNOOZE),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        scheduleExactAlarm(pendingIntent, triggerTime)
     }
 
     suspend fun rescheduleAll(events: List<Event>) {
@@ -89,11 +142,11 @@ class ReminderScheduler @Inject constructor(
     }
 
     fun cancelReminder(eventId: Long) {
-        listOf(false, true).forEach { isRepeating ->
+        listOf(SLOT_DEFAULT, SLOT_INTERVAL, SLOT_SNOOZE).forEach { slot ->
             val intent = Intent(context, ReminderReceiver::class.java)
             val pendingIntent = PendingIntent.getBroadcast(
                 context,
-                requestCodeFor(eventId, isRepeating),
+                requestCodeFor(eventId, slot),
                 intent,
                 PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
             )
@@ -108,21 +161,27 @@ class ReminderScheduler @Inject constructor(
         event: Event,
         triggerTime: Long,
         occurrenceMillis: Long,
-        isRepeating: Boolean
+        isRepeating: Boolean,
+        isDefault24h: Boolean
     ) {
         val intent = Intent(context, ReminderReceiver::class.java).apply {
-            putExtra("event_id", event.id)
-            putExtra("event_title", event.title)
-            putExtra("event_category", event.category.name)
-            putExtra("occurrence_millis", occurrenceMillis)
+            putExtra(EXTRA_EVENT_ID, event.id)
+            putExtra(EXTRA_EVENT_TITLE, event.title)
+            putExtra(EXTRA_EVENT_CATEGORY, event.category.name)
+            putExtra(EXTRA_EVENT_ICON, event.effectiveIcon())
+            putExtra(EXTRA_OCCURRENCE_MILLIS, occurrenceMillis)
             if (isRepeating) {
-                putExtra("is_interval", true)
+                putExtra(EXTRA_IS_INTERVAL, true)
+            }
+            if (isDefault24h) {
+                putExtra(EXTRA_IS_DEFAULT_24H, true)
             }
         }
 
+        val slot = if (isRepeating) SLOT_INTERVAL else SLOT_DEFAULT
         val pendingIntent = PendingIntent.getBroadcast(
             context,
-            requestCodeFor(event.id, isRepeating),
+            requestCodeFor(event.id, slot),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -130,8 +189,8 @@ class ReminderScheduler @Inject constructor(
         scheduleExactAlarm(pendingIntent, triggerTime)
     }
 
-    private fun requestCodeFor(eventId: Long, isRepeating: Boolean): Int {
-        return (eventId.hashCode() * 31) + if (isRepeating) 1 else 0
+    private fun requestCodeFor(eventId: Long, slot: Int): Int {
+        return (eventId.hashCode() * 31) + slot
     }
 
     private fun scheduleExactAlarm(pendingIntent: PendingIntent, triggerTime: Long) {
@@ -156,5 +215,24 @@ class ReminderScheduler @Inject constructor(
                 pendingIntent
             )
         }
+    }
+
+    companion object {
+        const val EXTRA_EVENT_ID = "event_id"
+        const val EXTRA_EVENT_TITLE = "event_title"
+        const val EXTRA_EVENT_CATEGORY = "event_category"
+        const val EXTRA_EVENT_ICON = "event_icon"
+        const val EXTRA_OCCURRENCE_MILLIS = "occurrence_millis"
+        const val EXTRA_IS_INTERVAL = "is_interval"
+        const val EXTRA_IS_DEFAULT_24H = "is_default_24h"
+        const val EXTRA_IS_SNOOZE = "is_snooze"
+
+        private const val SLOT_DEFAULT = 0
+        private const val SLOT_INTERVAL = 1
+        private const val SLOT_SNOOZE = 2
+
+        private const val TWENTY_FOUR_HOURS_MILLIS = 24 * 3_600_000L
+        private const val OCCURRENCE_ADVANCE_MILLIS = 60_000L
+        private const val CLOCK_DRIFT_GRACE_MILLIS = 60_000L
     }
 }

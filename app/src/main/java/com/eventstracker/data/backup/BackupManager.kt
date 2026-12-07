@@ -5,15 +5,19 @@ import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.data.repository.EventRepository
+import com.eventstracker.domain.model.CustomCategory
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
+import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.notifications.ReminderScheduler
 import com.eventstracker.widgets.EventWidget
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,17 +33,20 @@ import javax.inject.Singleton
 class BackupManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val eventRepository: EventRepository,
-    private val reminderScheduler: ReminderScheduler
+    private val reminderScheduler: ReminderScheduler,
+    private val settingsDataStore: SettingsDataStore
 ) {
 
     companion object {
-        private const val BACKUP_VERSION = 1
+        private const val BACKUP_VERSION = 2
+        private const val AUTO_BACKUP_FILE_NAME = "remindly_auto_backup.json"
     }
 
     suspend fun exportEventsToJson(): String = withContext(Dispatchers.IO) {
         val events = eventRepository.getAllEventsOnce()
-        val jsonArray = JSONArray()
+        val customCategories = eventRepository.getCustomCategoriesOnce()
 
+        val eventsArray = JSONArray()
         events.forEach { event ->
             val jsonObject = JSONObject().apply {
                 put("title", event.title)
@@ -52,14 +59,40 @@ class BackupManager @Inject constructor(
                 put("color", event.color)
                 put("source", event.source)
                 put("createdAt", event.createdAt)
+                put("repeatRule", event.repeatRule.name)
+                put("customCategoryName", event.customCategoryName)
+                put("contactPhone", event.contactPhone)
             }
-            jsonArray.put(jsonObject)
+            eventsArray.put(jsonObject)
+        }
+
+        val customCategoriesArray = JSONArray()
+        customCategories.forEach { category ->
+            val catObject = JSONObject().apply {
+                put("name", category.name)
+                put("icon", category.icon)
+                put("colorHex", category.colorHex)
+            }
+            customCategoriesArray.put(catObject)
+        }
+
+        val settingsObject = JSONObject().apply {
+            put("userName", settingsDataStore.userName.first())
+            put("theme", settingsDataStore.theme.first())
+            put("notificationsEnabled", settingsDataStore.notificationsEnabled.first())
+            put("defaultReminderHours", settingsDataStore.defaultReminderHours.first())
+            put("countdownNotificationsEnabled", settingsDataStore.countdownNotificationsEnabled.first())
+            put("autoBackupEnabled", settingsDataStore.autoBackupEnabled.first())
+            put("widgetShowFavoritesFirst", settingsDataStore.widgetShowFavoritesFirst.first())
+            put("calendarMondayFirst", settingsDataStore.calendarMondayFirst.first())
         }
 
         val root = JSONObject().apply {
             put("version", BACKUP_VERSION)
             put("exportedAt", System.currentTimeMillis())
-            put("events", jsonArray)
+            put("events", eventsArray)
+            put("customCategories", customCategoriesArray)
+            put("settings", settingsObject)
         }
 
         root.toString(2)
@@ -72,7 +105,7 @@ class BackupManager @Inject constructor(
                 .format(LocalDateTime.now())
             val fileName = "remindly_backup_$timestamp.json"
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resultMessage = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val contentValues = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, fileName)
                     put(MediaStore.Downloads.MIME_TYPE, "application/json")
@@ -109,12 +142,31 @@ class BackupManager @Inject constructor(
                 outFile.writeText(jsonString, Charsets.UTF_8)
                 "Saved to ${outFile.absolutePath}"
             }
+
+            settingsDataStore.setLastBackupTimestamp(System.currentTimeMillis())
+            resultMessage
+        }
+    }
+
+    suspend fun exportAutoBackup(): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val jsonString = exportEventsToJson()
+            val backupDir = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
+                ?: File(context.filesDir, "backups")
+            if (!backupDir.exists() && !backupDir.mkdirs()) {
+                throw IllegalStateException("Failed to create auto-backup directory")
+            }
+            val outFile = File(backupDir, AUTO_BACKUP_FILE_NAME)
+            outFile.writeText(jsonString, Charsets.UTF_8)
+            settingsDataStore.setLastBackupTimestamp(System.currentTimeMillis())
+            outFile.absolutePath
         }
     }
 
     suspend fun importEventsFromJson(jsonString: String): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val trimmed = jsonString.trim()
+            var rootObject: JSONObject? = null
             val jsonArray = when {
                 trimmed.startsWith("[") -> JSONArray(trimmed)
                 trimmed.startsWith("{") -> {
@@ -122,6 +174,7 @@ class BackupManager @Inject constructor(
                     if (!root.has("events") || root.isNull("events")) {
                         throw IllegalArgumentException("Backup JSON missing 'events' array")
                     }
+                    rootObject = root
                     root.getJSONArray("events")
                 }
                 else -> throw IllegalArgumentException("Invalid backup JSON format")
@@ -162,6 +215,12 @@ class BackupManager @Inject constructor(
                 } else {
                     importTime
                 }
+                val rawRepeatRule = obj.safeString("repeatRule", "").trim()
+                val repeatRule = RepeatRule.entries.find {
+                    it.name.equals(rawRepeatRule, ignoreCase = true)
+                } ?: RepeatRule.defaultFor(category)
+                val customCategoryName = obj.safeString("customCategoryName", "")
+                val contactPhone = obj.safeString("contactPhone", "")
 
                 parsedEvents.add(
                     Event(
@@ -174,9 +233,17 @@ class BackupManager @Inject constructor(
                         icon = icon,
                         color = color,
                         source = source,
-                        createdAt = createdAt
+                        createdAt = createdAt,
+                        repeatRule = repeatRule,
+                        customCategoryName = customCategoryName,
+                        contactPhone = contactPhone
                     )
                 )
+            }
+
+            rootObject?.let { root ->
+                restoreCustomCategoriesIfPresent(root)
+                restoreSettingsIfPresent(root)
             }
 
             val zoneId = ZoneId.systemDefault()
@@ -187,7 +254,9 @@ class BackupManager @Inject constructor(
 
                 val candidateDate = EventDateUtils.toLocalDate(event.date, zoneId)
                 val duplicateInBatch = newEvents.any { accepted ->
-                    if (!accepted.title.trim().equals(event.title.trim(), ignoreCase = true)) {
+                    if (!accepted.title.trim().equals(event.title.trim(), ignoreCase = true) ||
+                        accepted.category != event.category
+                    ) {
                         false
                     } else {
                         val acceptedDate = EventDateUtils.toLocalDate(accepted.date, zoneId)
@@ -217,6 +286,69 @@ class BackupManager @Inject constructor(
             EventWidget.updateAllWidgets(context)
 
             insertedEvents.size
+        }
+    }
+
+    private suspend fun restoreCustomCategoriesIfPresent(root: JSONObject) {
+        if (!root.has("customCategories") || root.isNull("customCategories")) return
+        val categoriesArray = root.optJSONArray("customCategories") ?: return
+        val existingNames = eventRepository.getCustomCategoriesOnce()
+            .map { it.name.trim().lowercase(Locale.US) }
+            .toMutableSet()
+
+        for (i in 0 until categoriesArray.length()) {
+            val catObj = categoriesArray.optJSONObject(i) ?: continue
+            val name = catObj.safeString("name").trim()
+            if (name.isBlank()) continue
+            val normalizedName = name.lowercase(Locale.US)
+            if (existingNames.contains(normalizedName)) continue
+
+            val icon = catObj.safeString("icon", "")
+            val colorHex = catObj.safeString("colorHex", "")
+            eventRepository.insertCustomCategory(
+                CustomCategory(
+                    name = name,
+                    icon = icon,
+                    colorHex = colorHex
+                )
+            )
+            existingNames.add(normalizedName)
+        }
+    }
+
+    private suspend fun restoreSettingsIfPresent(root: JSONObject) {
+        if (!root.has("settings") || root.isNull("settings")) return
+        val settingsObj = root.optJSONObject("settings") ?: return
+
+        if (settingsObj.has("userName") && !settingsObj.isNull("userName")) {
+            settingsDataStore.setUserName(settingsObj.safeString("userName"))
+        }
+        val theme = settingsObj.safeString("theme").trim()
+        if (theme.isNotBlank()) {
+            settingsDataStore.setTheme(theme)
+        }
+        if (settingsObj.has("notificationsEnabled") && !settingsObj.isNull("notificationsEnabled")) {
+            settingsDataStore.setNotificationsEnabled(settingsObj.getBoolean("notificationsEnabled"))
+        }
+        if (settingsObj.has("defaultReminderHours") && !settingsObj.isNull("defaultReminderHours")) {
+            val hours = settingsObj.getInt("defaultReminderHours")
+            if (hours > 0) {
+                settingsDataStore.setDefaultReminderHours(hours)
+            }
+        }
+        if (settingsObj.has("countdownNotificationsEnabled") && !settingsObj.isNull("countdownNotificationsEnabled")) {
+            settingsDataStore.setCountdownNotificationsEnabled(
+                settingsObj.getBoolean("countdownNotificationsEnabled")
+            )
+        }
+        if (settingsObj.has("autoBackupEnabled") && !settingsObj.isNull("autoBackupEnabled")) {
+            settingsDataStore.setAutoBackupEnabled(settingsObj.getBoolean("autoBackupEnabled"))
+        }
+        if (settingsObj.has("widgetShowFavoritesFirst") && !settingsObj.isNull("widgetShowFavoritesFirst")) {
+            settingsDataStore.setWidgetShowFavoritesFirst(settingsObj.getBoolean("widgetShowFavoritesFirst"))
+        }
+        if (settingsObj.has("calendarMondayFirst") && !settingsObj.isNull("calendarMondayFirst")) {
+            settingsDataStore.setCalendarMondayFirst(settingsObj.getBoolean("calendarMondayFirst"))
         }
     }
 

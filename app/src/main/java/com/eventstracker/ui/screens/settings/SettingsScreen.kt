@@ -2,27 +2,104 @@ package com.eventstracker.ui.screens.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.AlarmOn
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.ui.components.BottomNavigationBar
 import com.eventstracker.ui.navigation.Screen
 import com.eventstracker.ui.permissions.PermissionHelper
+import com.eventstracker.ui.theme.EVENT_PRESET_COLORS
+import com.eventstracker.ui.theme.EVENT_PRESET_ICONS
+import com.eventstracker.ui.theme.parseHexColor
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,18 +107,25 @@ fun SettingsScreen(
     onNavigateToHome: () -> Unit,
     onNavigateToFavorites: () -> Unit,
     onNavigateToCalendar: () -> Unit,
+    onNavigateToImportPreview: (String) -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
 
     var showThemeDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
+    var showUserNameDialog by remember { mutableStateOf(false) }
+    var showAddCategoryDialog by remember { mutableStateOf(false) }
     var importJson by remember { mutableStateOf("") }
     var notificationDeniedOnce by rememberSaveable { mutableStateOf(false) }
+    var contactsDeniedOnce by rememberSaveable { mutableStateOf(false) }
+    var calendarDeniedOnce by rememberSaveable { mutableStateOf(false) }
+    var pendingImportSource by rememberSaveable { mutableStateOf<String?>(null) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -88,8 +172,49 @@ fun SettingsScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         viewModel.setContactsPermissionGranted(isGranted)
+        val pendingSource = pendingImportSource
+        pendingImportSource = null
         if (isGranted) {
-            viewModel.importFromContacts()
+            contactsDeniedOnce = false
+            if (pendingSource == "contacts") {
+                onNavigateToImportPreview("contacts")
+            }
+        } else {
+            contactsDeniedOnce = true
+            coroutineScope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = "Contacts permission is required to read contact birthdays",
+                    actionLabel = "Settings"
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    context.startActivity(PermissionHelper.createAppSettingsIntent(context))
+                }
+            }
+        }
+    }
+
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        viewModel.setCalendarPermissionGranted(isGranted)
+        val pendingSource = pendingImportSource
+        pendingImportSource = null
+        if (isGranted) {
+            calendarDeniedOnce = false
+            if (pendingSource == "calendar") {
+                onNavigateToImportPreview("calendar")
+            }
+        } else {
+            calendarDeniedOnce = true
+            coroutineScope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = "Calendar permission is required to read calendar events",
+                    actionLabel = "Settings"
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    context.startActivity(PermissionHelper.createAppSettingsIntent(context))
+                }
+            }
         }
     }
 
@@ -123,16 +248,58 @@ fun SettingsScreen(
         )
     }
 
+    if (showUserNameDialog) {
+        var draftName by remember(uiState.userName) { mutableStateOf(uiState.userName) }
+        AlertDialog(
+            onDismissRequest = { showUserNameDialog = false },
+            title = { Text("Your Name") },
+            text = {
+                OutlinedTextField(
+                    value = draftName,
+                    onValueChange = { draftName = it },
+                    label = { Text("Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.updateUserName(draftName)
+                        showUserNameDialog = false
+                    }
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUserNameDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showAddCategoryDialog) {
+        AddCustomCategoryDialog(
+            onDismiss = { showAddCategoryDialog = false },
+            onAdd = { name, icon, colorHex ->
+                viewModel.addCustomCategory(name, icon, colorHex)
+                showAddCategoryDialog = false
+            }
+        )
+    }
+
     if (showImportDialog) {
         AlertDialog(
             onDismissRequest = {
                 importJson = ""
                 showImportDialog = false
             },
-            title = { Text("Import Events") },
+            title = { Text("Import Backup") },
             text = {
                 Column {
-                    Text("Load a backup JSON file to import events:")
+                    Text("Load a backup JSON file to restore events, categories & settings:")
                     Spacer(modifier = Modifier.height(16.dp))
                     OutlinedButton(
                         onClick = {
@@ -256,6 +423,17 @@ fun SettingsScreen(
         )
     }
 
+    val exportSubtitle = remember(uiState.lastBackupTimestamp) {
+        if (uiState.lastBackupTimestamp > 0L) {
+            val formatted = Instant.ofEpochMilli(uiState.lastBackupTimestamp)
+                .atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm", Locale.getDefault()))
+            "Last backup: $formatted"
+        } else {
+            "Save events, categories & settings to JSON"
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -279,6 +457,15 @@ fun SettingsScreen(
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
         ) {
+            SettingsSection(title = "Profile") {
+                SettingsItem(
+                    icon = Icons.Default.Person,
+                    title = "Name",
+                    subtitle = uiState.userName.ifBlank { "Set your name" },
+                    onClick = { showUserNameDialog = true }
+                )
+            }
+
             SettingsSection(title = "Notifications") {
                 SettingsItem(
                     icon = Icons.Default.Notifications,
@@ -293,6 +480,20 @@ fun SettingsScreen(
                     }
                 )
                 SettingsItem(
+                    icon = Icons.Default.Timer,
+                    title = "Countdown Notifications",
+                    subtitle = "Live countdowns for favorite events",
+                    onClick = {
+                        viewModel.toggleCountdownNotifications(!uiState.countdownNotificationsEnabled)
+                    },
+                    trailing = {
+                        Switch(
+                            checked = uiState.countdownNotificationsEnabled,
+                            onCheckedChange = { viewModel.toggleCountdownNotifications(it) }
+                        )
+                    }
+                )
+                SettingsItem(
                     icon = Icons.Default.Alarm,
                     title = "Default Reminder",
                     subtitle = "${uiState.defaultReminderHours} hours before",
@@ -300,27 +501,164 @@ fun SettingsScreen(
                 )
             }
 
-            SettingsSection(title = "Appearance") {
+            SettingsSection(title = "Appearance & Display") {
                 SettingsItem(
                     icon = Icons.Default.Palette,
                     title = "Theme",
                     subtitle = uiState.theme,
                     onClick = { showThemeDialog = true }
                 )
+                SettingsItem(
+                    icon = Icons.Default.CalendarToday,
+                    title = "Calendar Starts On",
+                    subtitle = if (uiState.calendarMondayFirst) "Monday" else "Sunday",
+                    onClick = { viewModel.toggleCalendarMondayFirst(!uiState.calendarMondayFirst) },
+                    trailing = {
+                        Switch(
+                            checked = uiState.calendarMondayFirst,
+                            onCheckedChange = { viewModel.toggleCalendarMondayFirst(it) }
+                        )
+                    }
+                )
+                SettingsItem(
+                    icon = Icons.Default.Widgets,
+                    title = "Widget Priority",
+                    subtitle = if (uiState.widgetShowFavoritesFirst) "Favorites first" else "Chronological",
+                    onClick = {
+                        viewModel.toggleWidgetFavoritesFirst(!uiState.widgetShowFavoritesFirst)
+                    },
+                    trailing = {
+                        Switch(
+                            checked = uiState.widgetShowFavoritesFirst,
+                            onCheckedChange = { viewModel.toggleWidgetFavoritesFirst(it) }
+                        )
+                    }
+                )
             }
 
-            SettingsSection(title = "Data") {
+            SettingsSection(title = "Custom Categories") {
+                if (uiState.customCategories.isEmpty()) {
+                    Text(
+                        text = "No custom categories yet",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                } else {
+                    uiState.customCategories.forEach { category ->
+                        val accentColor = parseHexColor(
+                            category.colorHex,
+                            MaterialTheme.colorScheme.primary
+                        )
+                        val iconText = category.icon.ifBlank { EventCategory.OTHER.emoji }
+                        ListItem(
+                            headlineContent = { Text(category.name) },
+                            supportingContent = { Text("Custom category") },
+                            leadingContent = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(accentColor.copy(alpha = 0.2f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = iconText,
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                }
+                            },
+                            trailingContent = {
+                                IconButton(
+                                    onClick = { viewModel.deleteCustomCategory(category.id) }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = "Delete ${category.name}",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+                SettingsItem(
+                    icon = Icons.Default.AddCircleOutline,
+                    title = "Add Custom Category",
+                    subtitle = "Create a category with icon & color",
+                    onClick = { showAddCategoryDialog = true }
+                )
+            }
+
+            SettingsSection(title = "Import & Sync") {
+                SettingsItem(
+                    icon = Icons.Default.Contacts,
+                    title = "Import from Contacts",
+                    subtitle = if (uiState.contactsPermissionGranted) {
+                        "Preview & import contact birthdays"
+                    } else {
+                        "Allow contacts access to import birthdays"
+                    },
+                    onClick = {
+                        if (uiState.contactsPermissionGranted) {
+                            onNavigateToImportPreview("contacts")
+                        } else {
+                            pendingImportSource = "contacts"
+                            contactsPermissionLauncher.launch(PermissionHelper.contactsPermission)
+                        }
+                    },
+                    trailing = {
+                        if (uiState.isImportingContacts) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.dp
+                            )
+                        }
+                    }
+                )
+                SettingsItem(
+                    icon = Icons.Default.CalendarMonth,
+                    title = "Import from Calendar",
+                    subtitle = if (uiState.calendarPermissionGranted) {
+                        "Preview & import device calendar events"
+                    } else {
+                        "Allow calendar access to import events"
+                    },
+                    onClick = {
+                        if (uiState.calendarPermissionGranted) {
+                            onNavigateToImportPreview("calendar")
+                        } else {
+                            pendingImportSource = "calendar"
+                            calendarPermissionLauncher.launch(PermissionHelper.calendarPermission)
+                        }
+                    }
+                )
+            }
+
+            SettingsSection(title = "Backup & Data") {
                 SettingsItem(
                     icon = Icons.Default.Upload,
                     title = "Export Backup",
-                    subtitle = "Save events to JSON file",
+                    subtitle = exportSubtitle,
                     onClick = { viewModel.exportEventsToFile() }
                 )
                 SettingsItem(
                     icon = Icons.Default.Download,
                     title = "Import Backup",
-                    subtitle = "Import events from JSON file",
+                    subtitle = "Restore events, categories & settings from JSON",
                     onClick = { showImportDialog = true }
+                )
+                SettingsItem(
+                    icon = Icons.Default.Sync,
+                    title = "Auto Backup",
+                    subtitle = "Daily automatic local backup",
+                    onClick = { viewModel.toggleAutoBackup(!uiState.autoBackupEnabled) },
+                    trailing = {
+                        Switch(
+                            checked = uiState.autoBackupEnabled,
+                            onCheckedChange = { viewModel.toggleAutoBackup(it) }
+                        )
+                    }
                 )
                 SettingsItem(
                     icon = Icons.Default.Delete,
@@ -333,24 +671,50 @@ fun SettingsScreen(
             SettingsSection(title = "Permissions") {
                 SettingsItem(
                     icon = Icons.Default.Contacts,
-                    title = "Import Contacts",
-                    subtitle = if (uiState.contactsPermissionGranted) "Allowed" else "Import birthdays from contacts",
+                    title = "Contacts",
+                    subtitle = if (uiState.contactsPermissionGranted) {
+                        "Allowed"
+                    } else {
+                        "Read birthdays from contacts"
+                    },
                     onClick = {
-                        if (uiState.contactsPermissionGranted) {
-                            viewModel.importFromContacts()
-                        } else {
+                        if (!uiState.contactsPermissionGranted && !contactsDeniedOnce) {
+                            pendingImportSource = null
                             contactsPermissionLauncher.launch(PermissionHelper.contactsPermission)
+                        } else {
+                            context.startActivity(PermissionHelper.createAppSettingsIntent(context))
                         }
                     },
                     trailing = {
-                        if (uiState.isImportingContacts) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else if (uiState.importContactsResult != null) {
+                        if (!uiState.contactsPermissionGranted) {
                             Text(
-                                text = "Done",
+                                text = "Tap to allow",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                )
+                SettingsItem(
+                    icon = Icons.Default.CalendarMonth,
+                    title = "Calendar",
+                    subtitle = if (uiState.calendarPermissionGranted) {
+                        "Allowed"
+                    } else {
+                        "Read events from device calendars"
+                    },
+                    onClick = {
+                        if (!uiState.calendarPermissionGranted && !calendarDeniedOnce) {
+                            pendingImportSource = null
+                            calendarPermissionLauncher.launch(PermissionHelper.calendarPermission)
+                        } else {
+                            context.startActivity(PermissionHelper.createAppSettingsIntent(context))
+                        }
+                    },
+                    trailing = {
+                        if (!uiState.calendarPermissionGranted) {
+                            Text(
+                                text = "Tap to allow",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -360,7 +724,11 @@ fun SettingsScreen(
                 SettingsItem(
                     icon = Icons.Default.NotificationsActive,
                     title = "Notification Permission",
-                    subtitle = if (uiState.notificationPermissionGranted) "Allowed" else "Allow posting reminder notifications",
+                    subtitle = if (uiState.notificationPermissionGranted) {
+                        "Allowed"
+                    } else {
+                        "Allow posting reminder notifications"
+                    },
                     onClick = {
                         val permission = PermissionHelper.notificationPermission
                         if (!uiState.notificationPermissionGranted &&
@@ -385,7 +753,11 @@ fun SettingsScreen(
                 SettingsItem(
                     icon = Icons.Default.AlarmOn,
                     title = "Exact Alarms",
-                    subtitle = if (uiState.exactAlarmGranted) "Allowed" else "Allow exact timing for reminders",
+                    subtitle = if (uiState.exactAlarmGranted) {
+                        "Allowed"
+                    } else {
+                        "Allow exact timing for reminders"
+                    },
                     onClick = {
                         context.startActivity(PermissionHelper.createExactAlarmSettingsIntent(context))
                     },
@@ -413,6 +785,130 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(32.dp))
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddCustomCategoryDialog(
+    onDismiss: () -> Unit,
+    onAdd: (name: String, icon: String, colorHex: String) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var selectedIcon by remember { mutableStateOf(EVENT_PRESET_ICONS.getOrElse(2) { "🎉" }) }
+    var selectedColor by remember { mutableStateOf(EVENT_PRESET_COLORS.first().first) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Custom Category") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Category Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    text = "Icon",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    EVENT_PRESET_ICONS.forEach { emoji ->
+                        val isSelected = selectedIcon == emoji
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            },
+                            border = if (isSelected) {
+                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                            } else {
+                                null
+                            },
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .clickable { selectedIcon = emoji }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(text = emoji, style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Color",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    EVENT_PRESET_COLORS.forEach { (hex, colorName) ->
+                        val swatchColor = parseHexColor(hex, MaterialTheme.colorScheme.primary)
+                        val isSelected = selectedColor.equals(hex, ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(swatchColor)
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.border(
+                                            width = 2.dp,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            shape = CircleShape
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .semantics { contentDescription = colorName }
+                                .clickable { selectedColor = hex },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Selected $colorName",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onAdd(name.trim(), selectedIcon, selectedColor) },
+                enabled = name.isNotBlank()
+            ) {
+                Text("Add")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable

@@ -3,9 +3,13 @@ package com.eventstracker.ui.screens.calendar
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.data.repository.EventRepository
 import com.eventstracker.domain.model.Event
+import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.notifications.CountdownNotificationManager
+import com.eventstracker.notifications.ReminderScheduler
 import com.eventstracker.widgets.EventWidget
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -25,12 +29,16 @@ data class CalendarUiState(
     val selectedDate: LocalDate = LocalDate.now(),
     val eventsByDay: Map<Int, List<Event>> = emptyMap(),
     val selectedDateEvents: List<Event> = emptyList(),
+    val mondayFirst: Boolean = true,
     val isLoading: Boolean = true
 )
 
 @HiltViewModel
 class CalendarViewModel @Inject constructor(
     private val eventRepository: EventRepository,
+    private val settingsDataStore: SettingsDataStore,
+    private val reminderScheduler: ReminderScheduler,
+    private val countdownNotificationManager: CountdownNotificationManager,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -40,30 +48,37 @@ class CalendarViewModel @Inject constructor(
     val uiState: StateFlow<CalendarUiState> = combine(
         eventRepository.getAllEvents(),
         _selectedMonth,
-        _selectedDate
-    ) { allEvents, month, selectedDate ->
+        _selectedDate,
+        settingsDataStore.calendarMondayFirst
+    ) { allEvents, month, selectedDate, mondayFirst ->
         val zoneId = ZoneId.systemDefault()
         val daysInMonth = month.lengthOfMonth()
+        val comparator = compareByDescending<Event> { it.isFavorite }
+            .thenByDescending { it.category == EventCategory.BIRTHDAY }
+            .thenBy { it.date }
+            .thenBy { it.title.lowercase() }
+
         val eventsByDay = buildMap {
             for (day in 1..daysInMonth) {
                 val date = month.atDay(day)
-                val dayEvents = allEvents.filter { event ->
-                    EventDateUtils.occursOnDate(event, date, zoneId)
-                }
+                val dayEvents = allEvents
+                    .filter { event -> EventDateUtils.occursOnDate(event, date, zoneId) }
+                    .sortedWith(comparator)
                 if (dayEvents.isNotEmpty()) {
                     put(day, dayEvents)
                 }
             }
         }
-        val selectedDateEvents = allEvents.filter { event ->
-            EventDateUtils.occursOnDate(event, selectedDate, zoneId)
-        }
+        val selectedDateEvents = allEvents
+            .filter { event -> EventDateUtils.occursOnDate(event, selectedDate, zoneId) }
+            .sortedWith(comparator)
 
         CalendarUiState(
             selectedMonth = month,
             selectedDate = selectedDate,
             eventsByDay = eventsByDay,
             selectedDateEvents = selectedDateEvents,
+            mondayFirst = mondayFirst,
             isLoading = false
         )
     }.stateIn(
@@ -94,6 +109,17 @@ class CalendarViewModel @Inject constructor(
     fun toggleFavorite(event: Event) {
         viewModelScope.launch {
             eventRepository.updateEvent(event.copy(isFavorite = !event.isFavorite))
+            countdownNotificationManager.refreshCountdowns()
+            EventWidget.updateAllWidgets(context)
+        }
+    }
+
+    fun deleteEvent(event: Event) {
+        viewModelScope.launch {
+            reminderScheduler.cancelReminder(event.id)
+            countdownNotificationManager.cancelCountdownForEvent(event.id)
+            eventRepository.deleteEvent(event)
+            countdownNotificationManager.refreshCountdowns()
             EventWidget.updateAllWidgets(context)
         }
     }

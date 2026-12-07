@@ -6,6 +6,7 @@ import androidx.room.PrimaryKey
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
+import com.eventstracker.domain.model.RepeatRule
 
 @Entity(
     tableName = "events",
@@ -27,21 +28,35 @@ data class EventEntity(
     val icon: String = "",
     val color: String = "",
     val source: String = "manual",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val repeatRule: String = "YEARLY",
+    val customCategoryName: String = "",
+    val contactPhone: String = ""
 ) {
-    fun toDomain(): Event = Event(
-        id = id,
-        title = title,
-        category = EventCategory.fromString(category),
-        date = date,
-        notes = notes,
-        isFavorite = isFavorite,
-        reminderType = ReminderType.fromString(reminderType),
-        icon = icon,
-        color = color,
-        source = source,
-        createdAt = createdAt
-    )
+    fun toDomain(): Event {
+        val resolvedCategory = EventCategory.fromString(category)
+        val normalizedRepeat = repeatRule.trim()
+        val resolvedRepeatRule = RepeatRule.entries.find {
+            it.name.equals(normalizedRepeat, ignoreCase = true)
+        } ?: RepeatRule.defaultFor(resolvedCategory)
+
+        return Event(
+            id = id,
+            title = title,
+            category = resolvedCategory,
+            date = date,
+            notes = notes,
+            isFavorite = isFavorite,
+            reminderType = ReminderType.fromString(reminderType),
+            icon = icon,
+            color = color,
+            source = source,
+            createdAt = createdAt,
+            repeatRule = resolvedRepeatRule,
+            customCategoryName = customCategoryName,
+            contactPhone = contactPhone
+        )
+    }
 
     companion object {
         fun fromDomain(event: Event): EventEntity = EventEntity(
@@ -55,7 +70,10 @@ data class EventEntity(
             icon = event.icon,
             color = event.color,
             source = event.source,
-            createdAt = event.createdAt
+            createdAt = event.createdAt,
+            repeatRule = event.repeatRule.name,
+            customCategoryName = event.customCategoryName,
+            contactPhone = event.contactPhone
         )
     }
 }

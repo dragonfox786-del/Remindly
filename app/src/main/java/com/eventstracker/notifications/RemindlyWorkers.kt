@@ -1,0 +1,130 @@
+package com.eventstracker.notifications
+
+import android.content.Context
+import androidx.hilt.work.HiltWorker
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.eventstracker.data.backup.BackupManager
+import com.eventstracker.data.local.SettingsDataStore
+import com.eventstracker.widgets.EventWidget
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
+import kotlinx.coroutines.flow.first
+import java.util.concurrent.TimeUnit
+
+@HiltWorker
+class WidgetRefreshWorker @AssistedInject constructor(
+    @Assisted private val context: Context,
+    @Assisted workerParams: WorkerParameters
+) : CoroutineWorker(context, workerParams) {
+
+    override suspend fun doWork(): Result {
+        return try {
+            EventWidget.updateAllWidgets(context)
+            Result.success()
+        } catch (_: Exception) {
+            Result.retry()
+        }
+    }
+}
+
+@HiltWorker
+class CountdownRefreshWorker @AssistedInject constructor(
+    @Assisted private val context: Context,
+    @Assisted workerParams: WorkerParameters,
+    private val countdownNotificationManager: CountdownNotificationManager
+) : CoroutineWorker(context, workerParams) {
+
+    override suspend fun doWork(): Result {
+        return try {
+            countdownNotificationManager.refreshCountdowns()
+            Result.success()
+        } catch (_: Exception) {
+            Result.retry()
+        }
+    }
+}
+
+@HiltWorker
+class BackupSyncWorker @AssistedInject constructor(
+    @Assisted private val context: Context,
+    @Assisted workerParams: WorkerParameters,
+    private val settingsDataStore: SettingsDataStore,
+    private val backupManager: BackupManager
+) : CoroutineWorker(context, workerParams) {
+
+    override suspend fun doWork(): Result {
+        return try {
+            if (settingsDataStore.autoBackupEnabled.first()) {
+                backupManager.exportAutoBackup().getOrThrow()
+            }
+            Result.success()
+        } catch (_: Exception) {
+            Result.retry()
+        }
+    }
+}
+
+object RemindlyWorkers {
+
+    private const val WIDGET_REFRESH_WORK_NAME = "remindly_widget_refresh"
+    private const val COUNTDOWN_REFRESH_WORK_NAME = "remindly_countdown_refresh"
+    private const val BACKUP_SYNC_WORK_NAME = "remindly_backup_sync"
+    private const val IMMEDIATE_WIDGET_REFRESH_WORK_NAME = "remindly_immediate_widget_refresh"
+    private const val IMMEDIATE_COUNTDOWN_REFRESH_WORK_NAME = "remindly_immediate_countdown_refresh"
+
+    fun scheduleAll(context: Context) {
+        val workManager = WorkManager.getInstance(context)
+
+        val widgetRefreshRequest = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(
+            6, TimeUnit.HOURS
+        ).build()
+        workManager.enqueueUniquePeriodicWork(
+            WIDGET_REFRESH_WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            widgetRefreshRequest
+        )
+
+        val countdownRefreshRequest = PeriodicWorkRequestBuilder<CountdownRefreshWorker>(
+            15, TimeUnit.MINUTES
+        ).build()
+        workManager.enqueueUniquePeriodicWork(
+            COUNTDOWN_REFRESH_WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            countdownRefreshRequest
+        )
+
+        val backupSyncRequest = PeriodicWorkRequestBuilder<BackupSyncWorker>(
+            24, TimeUnit.HOURS
+        ).setConstraints(
+            Constraints.Builder()
+                .setRequiresBatteryNotLow(true)
+                .build()
+        ).build()
+        workManager.enqueueUniquePeriodicWork(
+            BACKUP_SYNC_WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            backupSyncRequest
+        )
+    }
+
+    fun triggerWidgetAndCountdownRefresh(context: Context) {
+        val workManager = WorkManager.getInstance(context)
+        workManager.enqueueUniqueWork(
+            IMMEDIATE_WIDGET_REFRESH_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<WidgetRefreshWorker>().build()
+        )
+        workManager.enqueueUniqueWork(
+            IMMEDIATE_COUNTDOWN_REFRESH_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<CountdownRefreshWorker>().build()
+        )
+    }
+}
