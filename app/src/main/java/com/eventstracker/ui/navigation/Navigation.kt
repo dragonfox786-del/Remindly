@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.navigation.NavType
@@ -15,6 +16,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.eventstracker.ui.components.BottomNavigationBar
 import com.eventstracker.ui.components.DockVisibility
 import com.eventstracker.ui.components.LocalDockVisibility
 import com.eventstracker.ui.screens.add.AddEditEventScreen
@@ -227,6 +229,22 @@ fun RemindlyNavHost(
                         onNavigateBack = { navController.popBackStack() }
                     )
                 }
+            }
+
+            // Single floating dock, drawn over the content on the four top-level routes only.
+            val isTopLevel = currentRoute == Screen.Main.route ||
+                currentRoute == Screen.Favorites.route ||
+                currentRoute == Screen.Calendar.route ||
+                currentRoute == Screen.Settings.route
+            if (isTopLevel && currentRoute != null) {
+                BottomNavigationBar(
+                    currentRoute = currentRoute,
+                    onNavigateToHome = { navigateToTopLevel(Screen.Main.route) },
+                    onNavigateToFavorites = { navigateToTopLevel(Screen.Favorites.route) },
+                    onNavigateToCalendar = { navigateToTopLevel(Screen.Calendar.route) },
+                    onNavigateToSettings = { navigateToTopLevel(Screen.Settings.route) },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
             }
         }
     }

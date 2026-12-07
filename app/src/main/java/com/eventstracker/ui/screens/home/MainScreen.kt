@@ -82,7 +82,7 @@ import com.eventstracker.domain.util.SmartSuggestion
 import com.eventstracker.domain.util.SuggestionGroup
 import com.eventstracker.domain.util.SuggestionAction
 import com.eventstracker.ui.components.AccentTile
-import com.eventstracker.ui.components.BottomNavigationBar
+import com.eventstracker.ui.components.DockClearance
 import com.eventstracker.ui.components.EventCard
 import com.eventstracker.ui.components.HeaderIconButton
 import com.eventstracker.ui.components.MetaPill
@@ -183,15 +183,6 @@ fun MainScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            BottomNavigationBar(
-                currentRoute = Screen.Main.route,
-                onNavigateToHome = { },
-                onNavigateToFavorites = onNavigateToFavorites,
-                onNavigateToCalendar = onNavigateToCalendar,
-                onNavigateToSettings = onNavigateToSettings
-            )
-        }
     ) { paddingValues ->
         Column(
             modifier = Modifier
@@ -312,7 +303,7 @@ fun MainScreen(
                         .fillMaxWidth()
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
-                    contentPadding = PaddingValues(bottom = 20.dp)
+                    contentPadding = PaddingValues(bottom = DockClearance)
                 ) {
                     item(key = "upcoming_moments_hero") {
                         UpcomingMomentsHero(

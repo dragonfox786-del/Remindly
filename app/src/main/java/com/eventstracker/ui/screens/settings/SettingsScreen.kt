@@ -108,6 +108,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.ui.components.AccentTile
 import com.eventstracker.ui.components.BottomNavigationBar
+import com.eventstracker.ui.components.DockClearance
 import com.eventstracker.ui.components.EditorialEyebrow
 import com.eventstracker.ui.components.PageHeader
 import com.eventstracker.ui.navigation.Screen
@@ -461,22 +462,13 @@ fun SettingsScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            BottomNavigationBar(
-                currentRoute = Screen.Settings.route,
-                onNavigateToHome = onNavigateToHome,
-                onNavigateToFavorites = onNavigateToFavorites,
-                onNavigateToCalendar = onNavigateToCalendar,
-                onNavigateToSettings = { }
-            )
-        }
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 18.dp)
+                .padding(bottom = DockClearance)
         ) {
             Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                 Spacer(modifier = Modifier.height(10.dp))

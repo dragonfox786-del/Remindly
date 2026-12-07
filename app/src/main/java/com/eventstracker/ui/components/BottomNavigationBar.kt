@@ -73,6 +73,8 @@ fun BottomNavigationBar(
         label = "dockHide"
     )
 
+    // The box has no background; only the pill itself is drawn. The layer translates by the
+    // full box height (dock + margins + nav-bar inset) so it leaves the screen completely.
     Box(
         modifier = modifier
             .fillMaxWidth()

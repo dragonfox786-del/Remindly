@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.util.EventDateUtils
-import com.eventstracker.ui.components.BottomNavigationBar
+import com.eventstracker.ui.components.DockClearance
 import com.eventstracker.ui.components.EmptyState
 import com.eventstracker.ui.components.EventCard
 import com.eventstracker.ui.components.staggeredAppear
@@ -132,15 +132,6 @@ fun CalendarScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            BottomNavigationBar(
-                currentRoute = Screen.Calendar.route,
-                onNavigateToHome = onNavigateToHome,
-                onNavigateToFavorites = onNavigateToFavorites,
-                onNavigateToCalendar = { },
-                onNavigateToSettings = onNavigateToSettings
-            )
-        }
     ) { paddingValues ->
         Column(
             modifier = Modifier
@@ -467,7 +458,7 @@ fun CalendarScreen(
                         .fillMaxWidth()
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 16.dp)
+                    contentPadding = PaddingValues(bottom = DockClearance)
                 ) {
                     itemsIndexed(uiState.selectedDateEvents, key = { _, item -> item.id }) { index, event ->
                         EventCard(

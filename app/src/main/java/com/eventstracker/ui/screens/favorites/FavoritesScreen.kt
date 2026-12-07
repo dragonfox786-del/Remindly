@@ -57,7 +57,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.ui.components.AccentTile
-import com.eventstracker.ui.components.BottomNavigationBar
+import com.eventstracker.ui.components.DockClearance
 import com.eventstracker.ui.components.EmptyState
 import com.eventstracker.ui.components.EventCard
 import com.eventstracker.ui.components.staggeredAppear
@@ -122,15 +122,6 @@ fun FavoritesScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            BottomNavigationBar(
-                currentRoute = Screen.Favorites.route,
-                onNavigateToHome = onNavigateToHome,
-                onNavigateToFavorites = { },
-                onNavigateToCalendar = onNavigateToCalendar,
-                onNavigateToSettings = onNavigateToSettings
-            )
-        }
     ) { paddingValues ->
         Column(
             modifier = Modifier
@@ -190,7 +181,7 @@ fun FavoritesScreen(
                         .fillMaxWidth()
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 16.dp)
+                    contentPadding = PaddingValues(bottom = DockClearance)
                 ) {
                     item(key = "favorites_empty_state") {
                         EmptyState(
@@ -244,7 +235,7 @@ fun FavoritesScreen(
                         .fillMaxWidth()
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
-                    contentPadding = PaddingValues(bottom = 16.dp)
+                    contentPadding = PaddingValues(bottom = DockClearance)
                 ) {
                     if (nextSpotlight != null) {
                         item(key = "favorite_spotlight_${nextSpotlight.id}") {

@@ -29,6 +29,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -140,11 +142,27 @@ class DockVisibility {
             }
             return Offset.Zero
         }
+
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource
+        ): Offset {
+            if (consumed.y < -DOCK_SCROLL_THRESHOLD) {
+                visible = false
+            } else if (consumed.y > DOCK_SCROLL_THRESHOLD) {
+                visible = true
+            }
+            return Offset.Zero
+        }
     }
 
     private companion object {
-        const val DOCK_SCROLL_THRESHOLD = 6f
+        const val DOCK_SCROLL_THRESHOLD = 2f
     }
 }
 
 val LocalDockVisibility = staticCompositionLocalOf<DockVisibility?> { null }
+
+/** Bottom content padding so the last item can scroll above the floating dock. */
+val DockClearance: Dp = 96.dp
