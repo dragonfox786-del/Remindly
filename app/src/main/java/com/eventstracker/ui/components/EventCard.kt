@@ -14,9 +14,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -33,16 +34,16 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Sms
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,14 +53,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.util.EventDateUtils
@@ -70,8 +72,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Displays an expandable summary card for [event] with category styling, live countdown,
- * favorite toggle, and quick actions when expanded.
+ * Editorial event card: accent top rule, emoji + date rail on the left, category eyebrow,
+ * serif title, countdown/repeat pills and reminder meta on the right. Tapping expands
+ * notes/meta and quick actions (Edit, Wishes, Call, SMS, Delete) — all unchanged.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -92,6 +95,9 @@ fun EventCard(
     )
 
     val dateFormatter = remember { DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.getDefault()) }
+    val dayFormatter = remember { DateTimeFormatter.ofPattern("d", Locale.getDefault()) }
+    val monthFormatter = remember { DateTimeFormatter.ofPattern("MMM", Locale.getDefault()) }
+    val weekdayFormatter = remember { DateTimeFormatter.ofPattern("EEE", Locale.getDefault()) }
     val displayDate = EventDateUtils.nextOccurrenceDate(event)
     val formattedDate = displayDate.format(dateFormatter)
     val countdownText = EventDateUtils.getDetailedCountdownText(event)
@@ -103,181 +109,236 @@ fun EventCard(
             .fillMaxWidth()
             .animateContentSize()
             .clickable { expanded = !expanded },
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.22f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(accentColor)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .size(54.dp)
-                        .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.2f)),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Text(
-                        text = event.effectiveIcon(),
-                        style = MaterialTheme.typography.titleLarge
+                    // Date rail: event glyph, then day / month / weekday of the next occurrence.
+                    Column(
+                        modifier = Modifier.width(58.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        AccentTile(
+                            emoji = event.effectiveIcon(),
+                            accentColor = accentColor,
+                            size = 54.dp,
+                            corner = 18.dp
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = displayDate.format(dayFormatter),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = displayDate.format(monthFormatter).uppercase(),
+                            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.2.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = displayDate.format(weekdayFormatter),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(14.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(1.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
                     )
-                }
 
-                Spacer(modifier = Modifier.width(14.dp))
+                    Spacer(modifier = Modifier.width(14.dp))
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(18.dp)
+                                    .height(3.dp)
+                                    .background(accentColor, RoundedCornerShape(2.dp))
+                            )
+                            Text(
+                                text = event.effectiveCategoryLabel().uppercase(),
+                                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.1.sp),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            FavoriteToggleButton(
+                                isFavorite = event.isFavorite,
+                                onClick = onFavoriteClick
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
                         Text(
                             text = event.displayTitle(),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            overflow = TextOverflow.Ellipsis
                         )
-                        if (event.isFavorite) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.Filled.Favorite,
-                                contentDescription = "Favorite",
-                                tint = FavoriteGold,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
 
-                    Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
 
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        EventMetaChip(
-                            label = event.effectiveCategoryLabel(),
-                            containerColor = accentColor.copy(alpha = 0.14f),
-                            contentColor = accentColor
-                        )
-                        if (event.repeatRule != RepeatRule.NONE) {
-                            EventMetaChip(
-                                label = event.repeatRule.displayName,
-                                icon = Icons.Default.Repeat,
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = formattedDate,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Text(
-                        text = if (turnsAge != null) "⏳ $countdownText • Turns $turnsAge" else "⏳ $countdownText",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = accentColor
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Notifications,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = reminderBadgeText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = formattedDate,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            MetaPill(
+                                text = if (turnsAge != null) {
+                                    "$countdownText • Turns $turnsAge"
+                                } else {
+                                    countdownText
+                                },
+                                accentColor = accentColor
+                            )
+                            if (event.repeatRule != RepeatRule.NONE) {
+                                MetaPill(
+                                    text = event.repeatRule.displayName,
+                                    icon = Icons.Default.Repeat
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(7.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Notifications,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = reminderBadgeText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onFavoriteClick) {
-                        Icon(
-                            imageVector = if (event.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            contentDescription = if (event.isFavorite) "Remove from favorites" else "Add to favorites",
-                            tint = if (event.isFavorite) FavoriteGold else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                if (expanded) {
+                    EventCardExpandedContent(
+                        event = event,
+                        context = context,
+                        onEditClick = onClick,
+                        onDeleteClick = onDeleteClick,
+                        onSendWishesClick = onSendWishesClick
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (expanded) "Less" else "Details",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowDown,
                         contentDescription = if (expanded) "Collapse details" else "Expand details",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
-                            .size(20.dp)
+                            .size(19.dp)
                             .rotate(chevronRotation)
                     )
                 }
-            }
-
-            if (expanded) {
-                EventCardExpandedContent(
-                    event = event,
-                    context = context,
-                    onEditClick = onClick,
-                    onDeleteClick = onDeleteClick,
-                    onSendWishesClick = onSendWishesClick
-                )
             }
         }
     }
 }
 
 @Composable
-private fun EventMetaChip(
-    label: String,
-    containerColor: Color,
-    contentColor: Color,
-    icon: ImageVector? = null
+private fun FavoriteToggleButton(
+    isFavorite: Boolean,
+    onClick: () -> Unit
 ) {
+    val description = if (isFavorite) "Remove from favorites" else "Add to favorites"
     Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = containerColor
+        onClick = onClick,
+        modifier = Modifier
+            .size(40.dp)
+            .semantics { contentDescription = description },
+        shape = CircleShape,
+        color = if (isFavorite) {
+            FavoriteGold.copy(alpha = 0.18f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        }
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier.size(12.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Medium,
-                color = contentColor
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                contentDescription = description,
+                tint = if (isFavorite) FavoriteGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
             )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EventCardExpandedContent(
     event: Event,
@@ -286,67 +347,95 @@ private fun EventCardExpandedContent(
     onDeleteClick: (() -> Unit)?,
     onSendWishesClick: (() -> Unit)?
 ) {
-    Spacer(modifier = Modifier.height(12.dp))
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-    Spacer(modifier = Modifier.height(12.dp))
+    Spacer(modifier = Modifier.height(14.dp))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+    Spacer(modifier = Modifier.height(14.dp))
 
     if (event.notes.isNotBlank()) {
         Text(
-            text = "Notes",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
+            text = "NOTES",
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.2.sp),
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = event.notes,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(6.dp))
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        ) {
+            Text(
+                text = event.notes,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
     }
 
-    Text(
-        text = "Reminder: ${event.reminderType.displayName} • Repeat: ${event.repeatRule.displayName}",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+    ExpandedMetaRow(
+        icon = Icons.Default.Notifications,
+        text = "Reminder: ${event.reminderType.displayName}"
     )
-
+    ExpandedMetaRow(
+        icon = Icons.Default.Repeat,
+        text = "Repeat: ${event.repeatRule.displayName}"
+    )
     if (event.contactPhone.isNotBlank()) {
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "Phone: ${event.contactPhone.trim()}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        ExpandedMetaRow(
+            icon = Icons.Default.Phone,
+            text = "Phone: ${event.contactPhone.trim()}"
         )
     }
 
-    Spacer(modifier = Modifier.height(12.dp))
+    Spacer(modifier = Modifier.height(14.dp))
 
-    FlowRow(
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        QuickActionButton(
-            label = "Edit",
-            icon = Icons.Default.Edit,
-            onClick = onEditClick
-        )
+        Button(
+            onClick = onEditClick,
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp),
+            shape = RoundedCornerShape(16.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Edit,
+                contentDescription = null,
+                modifier = Modifier.size(17.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Edit", style = MaterialTheme.typography.labelLarge)
+        }
 
         if (onSendWishesClick != null) {
-            QuickActionButton(
-                label = "Wishes",
-                icon = Icons.Default.AutoAwesome,
-                onClick = onSendWishesClick
-            )
+            FilledTonalButton(
+                onClick = onSendWishesClick,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp),
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Wishes", style = MaterialTheme.typography.labelLarge)
+            }
         }
 
         if (event.contactPhone.isNotBlank()) {
             val encodedPhone = Uri.encode(event.contactPhone.trim())
-            QuickActionButton(
-                label = "Call",
+            QuickActionTile(
                 icon = Icons.Default.Call,
+                contentDescription = "Call ${event.contactPhone.trim()}",
                 onClick = {
                     launchContactIntent(
                         context = context,
@@ -355,9 +444,9 @@ private fun EventCardExpandedContent(
                     )
                 }
             )
-            QuickActionButton(
-                label = "SMS",
+            QuickActionTile(
                 icon = Icons.Default.Sms,
+                contentDescription = "Send SMS to ${event.contactPhone.trim()}",
                 onClick = {
                     launchContactIntent(
                         context = context,
@@ -369,9 +458,9 @@ private fun EventCardExpandedContent(
         }
 
         if (onDeleteClick != null) {
-            QuickActionButton(
-                label = "Delete",
+            QuickActionTile(
                 icon = Icons.Default.Delete,
+                contentDescription = "Delete event",
                 isDestructive = true,
                 onClick = onDeleteClick
             )
@@ -380,39 +469,62 @@ private fun EventCardExpandedContent(
 }
 
 @Composable
-private fun QuickActionButton(
-    label: String,
+private fun ExpandedMetaRow(
     icon: ImageVector,
-    onClick: () -> Unit,
-    isDestructive: Boolean = false
+    text: String
 ) {
-    val contentColor = if (isDestructive) {
-        MaterialTheme.colorScheme.error
-    } else {
-        MaterialTheme.colorScheme.primary
-    }
-    val borderColor = if (isDestructive) {
-        MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
-    } else {
-        MaterialTheme.colorScheme.outline
-    }
-
-    OutlinedButton(
-        onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor),
-        border = BorderStroke(1.dp, borderColor)
+    Row(
+        modifier = Modifier.padding(bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(16.dp)
         )
-        Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+private fun QuickActionTile(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    isDestructive: Boolean = false
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .size(48.dp)
+            .semantics { this.contentDescription = contentDescription },
+        shape = RoundedCornerShape(16.dp),
+        color = if (isDestructive) {
+            MaterialTheme.colorScheme.errorContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+        }
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (isDestructive) {
+                    MaterialTheme.colorScheme.onErrorContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }
 
@@ -427,4 +539,3 @@ private fun launchContactIntent(
         Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
     }
 }
-

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -52,13 +53,13 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -91,6 +92,9 @@ import com.eventstracker.data.contacts.ContactCandidate
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.ui.components.AccentTile
+import com.eventstracker.ui.components.EditorialEyebrow
+import com.eventstracker.ui.components.HeaderIconButton
 import com.eventstracker.ui.permissions.PermissionHelper
 import com.eventstracker.ui.theme.AnniversaryPurple
 import com.eventstracker.ui.theme.BirthdayOrange
@@ -169,43 +173,23 @@ fun ImportPreviewScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text("BRING YOUR PEOPLE IN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = when (uiState.source) {
-                                ImportSource.CONTACTS -> "Contacts"
-                                ImportSource.CALENDAR -> "Calendar events"
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                }
-            )
-        },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
             if (uiState.hasPermission && !uiState.isLoading && totalCandidatesCount > 0) {
                 Surface(
-                    tonalElevation = 3.dp,
-                    shadowElevation = 6.dp
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 6.dp,
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                    )
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .padding(horizontal = 20.dp, vertical = 12.dp)
                     ) {
                         Button(
                             onClick = { viewModel.importSelected() },
@@ -214,9 +198,10 @@ fun ImportPreviewScreen(
                                 !uiState.isImporting &&
                                 !uiState.isScanning &&
                                 !uiState.importCompleted,
+                            shape = RoundedCornerShape(20.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(52.dp)
+                                .height(56.dp)
                         ) {
                             if (uiState.isImporting) {
                                 CircularProgressIndicator(
@@ -245,11 +230,61 @@ fun ImportPreviewScreen(
             }
         }
     ) { paddingValues ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .statusBarsPadding()
         ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                HeaderIconButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    onClick = onNavigateBack
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    EditorialEyebrow(text = "Bring your people in")
+                    Text(
+                        text = when (uiState.source) {
+                            ImportSource.CONTACTS -> "Contacts"
+                            ImportSource.CALENDAR -> "Calendar events"
+                        },
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                AccentTile(
+                    icon = if (uiState.source == ImportSource.CONTACTS) {
+                        Icons.Default.Contacts
+                    } else {
+                        Icons.Default.CalendarMonth
+                    },
+                    accentColor = if (uiState.source == ImportSource.CONTACTS) {
+                        BirthdayOrange
+                    } else {
+                        OtherBlue
+                    },
+                    size = 44.dp,
+                    corner = 16.dp
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
             when {
                 !uiState.hasPermission -> {
                     val requiredPermission = when (uiState.source) {
@@ -320,10 +355,12 @@ fun ImportPreviewScreen(
                     )
                 }
             }
+            }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ImportPreviewContent(
     uiState: ImportPreviewUiState,
@@ -374,12 +411,8 @@ private fun ImportPreviewContent(
 
         if (uiState.source == ImportSource.CALENDAR && uiState.availableCalendars.isNotEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Device Calendars",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(6.dp))
+            EditorialEyebrow(text = "Device calendars")
+            Spacer(modifier = Modifier.height(8.dp))
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -421,16 +454,24 @@ private fun ImportPreviewContent(
                 }
             },
             singleLine = true,
+            shape = RoundedCornerShape(20.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+            ),
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         val nothingNew = uiState.eligibleCount == 0 && uiState.totalInScopeCount > 0
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (uiState.source == ImportSource.CALENDAR) {
                 FilterChip(
@@ -446,10 +487,19 @@ private fun ImportPreviewContent(
             )
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        Row(
+        Surface(
             modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+            )
+        ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val itemWord = if (uiState.source == ImportSource.CONTACTS) "contacts" else "events"
@@ -488,6 +538,7 @@ private fun ImportPreviewContent(
             ) {
                 Text("Clear")
             }
+        }
         }
 
         if (uiState.isScanning) {
@@ -664,7 +715,7 @@ private fun ContactCandidateCard(
             .fillMaxWidth()
             .alpha(if (candidate.alreadyImported) 0.65f else 1f)
             .clickable(enabled = !candidate.alreadyImported, onClick = onToggle),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(
             width = 1.dp,
@@ -690,18 +741,12 @@ private fun ContactCandidateCard(
 
             Spacer(modifier = Modifier.width(6.dp))
 
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(accentColor.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = candidate.category.emoji,
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
+            AccentTile(
+                emoji = candidate.category.emoji,
+                accentColor = accentColor,
+                size = 44.dp,
+                corner = 16.dp
+            )
 
             Spacer(modifier = Modifier.width(12.dp))
 
@@ -789,7 +834,7 @@ private fun CalendarCandidateCard(
             .fillMaxWidth()
             .alpha(if (candidate.alreadyImported) 0.65f else 1f)
             .clickable(enabled = !candidate.alreadyImported, onClick = onToggle),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(
             width = 1.dp,
@@ -815,18 +860,12 @@ private fun CalendarCandidateCard(
 
             Spacer(modifier = Modifier.width(6.dp))
 
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(accentColor.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = candidate.category.emoji,
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
+            AccentTile(
+                emoji = candidate.category.emoji,
+                accentColor = accentColor,
+                size = 44.dp,
+                corner = 16.dp
+            )
 
             Spacer(modifier = Modifier.width(12.dp))
 
@@ -895,7 +934,7 @@ private fun PreviewBadge(
     icon: ImageVector? = null
 ) {
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(percent = 50),
         color = containerColor
     ) {
         Row(
@@ -939,7 +978,7 @@ private fun PermissionRequiredCard(
     ) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
         ) {
@@ -1023,7 +1062,7 @@ private fun ErrorStateCard(
     ) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(

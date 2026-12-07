@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -183,7 +184,7 @@ fun OnboardingScreen(
         }
     }
 
-    Scaffold { paddingValues ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -197,16 +198,27 @@ fun OnboardingScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primary
                 ) {
-                    Text(
-                        text = "🎉 Remindly",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = "Remindly",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
                 }
 
                 if (pagerState.currentPage < 2) {
@@ -329,7 +341,8 @@ fun OnboardingScreen(
                                 pagerState.animateScrollToPage(pagerState.currentPage - 1)
                             }
                         },
-                        modifier = Modifier.height(48.dp)
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.height(52.dp)
                     ) {
                         Text("Back")
                     }
@@ -344,7 +357,8 @@ fun OnboardingScreen(
                                 pagerState.animateScrollToPage(pagerState.currentPage + 1)
                             }
                         },
-                        modifier = Modifier.height(48.dp)
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.height(52.dp)
                     ) {
                         Text("Next")
                     }
@@ -354,7 +368,8 @@ fun OnboardingScreen(
                             viewModel.completeOnboarding { currentOnComplete() }
                         },
                         enabled = !uiState.isCompleting && !uiState.isImporting,
-                        modifier = Modifier.height(48.dp)
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.height(52.dp)
                     ) {
                         if (uiState.isCompleting) {
                             CircularProgressIndicator(
@@ -390,7 +405,7 @@ private fun WelcomePersonalizationStep(
 
         Surface(
             modifier = Modifier.size(84.dp),
-            shape = CircleShape,
+            shape = RoundedCornerShape(28.dp),
             color = BirthdayOrange.copy(alpha = 0.16f)
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -427,6 +442,7 @@ private fun WelcomePersonalizationStep(
                 Icon(imageVector = Icons.Default.Person, contentDescription = null)
             },
             singleLine = true,
+            shape = RoundedCornerShape(18.dp),
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Words,
                 imeAction = ImeAction.Done
@@ -507,7 +523,7 @@ private fun PermissionsStep(
 
         Surface(
             modifier = Modifier.size(72.dp),
-            shape = CircleShape,
+            shape = RoundedCornerShape(24.dp),
             color = AnniversaryPurple.copy(alpha = 0.16f)
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -597,7 +613,7 @@ private fun PermissionActionCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(
             width = 1.dp,
@@ -618,7 +634,7 @@ private fun PermissionActionCard(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(accentColor.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -702,7 +718,7 @@ private fun QuickImportStep(
 
         Surface(
             modifier = Modifier.size(72.dp),
-            shape = CircleShape,
+            shape = RoundedCornerShape(24.dp),
             color = OtherBlue.copy(alpha = 0.16f)
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -771,7 +787,7 @@ private fun QuickImportCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)

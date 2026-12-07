@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
@@ -54,8 +56,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -68,7 +68,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -95,7 +94,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.eventstracker.domain.model.EventCategory
+import com.eventstracker.ui.components.AccentTile
 import com.eventstracker.ui.components.BottomNavigationBar
+import com.eventstracker.ui.components.EditorialEyebrow
+import com.eventstracker.ui.components.PageHeader
 import com.eventstracker.ui.navigation.Screen
 import com.eventstracker.ui.permissions.PermissionHelper
 import com.eventstracker.ui.theme.EVENT_PRESET_COLORS
@@ -354,6 +356,7 @@ fun SettingsScreen(
     if (showThemeDialog) {
         AlertDialog(
             onDismissRequest = { showThemeDialog = false },
+            shape = RoundedCornerShape(28.dp),
             title = { Text("Select Theme") },
             text = {
                 Column {
@@ -392,6 +395,7 @@ fun SettingsScreen(
     if (showReminderDialog) {
         AlertDialog(
             onDismissRequest = { showReminderDialog = false },
+            shape = RoundedCornerShape(28.dp),
             title = { Text("Default Reminder") },
             text = {
                 Column {
@@ -443,16 +447,6 @@ fun SettingsScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text("MAKE IT YOURS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                        Text("Settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
-                    }
-                }
-            )
-        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             BottomNavigationBar(
@@ -468,9 +462,19 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 18.dp)
         ) {
+            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Spacer(modifier = Modifier.height(10.dp))
+                PageHeader(
+                    eyebrow = "Make it yours",
+                    title = "Settings",
+                    subtitle = "Profile, reminders, backup and permissions — all stored on this device."
+                )
+            }
+
             if (!uiState.isLoading &&
                 !uiState.autoBackupEnabled &&
                 uiState.eventCount > 0 &&
@@ -479,15 +483,20 @@ fun SettingsScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(28.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f)
                     )
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(20.dp)) {
                         Text(
                             text = "Turn on daily auto-backup?",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Spacer(modifier = Modifier.height(4.dp))
@@ -496,14 +505,22 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
+                        Spacer(modifier = Modifier.height(10.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End
                         ) {
                             TextButton(onClick = { viewModel.dismissAutoBackupPrompt() }) {
-                                Text("Not now")
+                                Text(
+                                    "Not now",
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
                             }
-                            Button(onClick = { viewModel.enableAutoBackupFromPrompt() }) {
+                            Button(
+                                onClick = { viewModel.enableAutoBackupFromPrompt() },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.height(42.dp)
+                            ) {
                                 Text("Turn on")
                             }
                         }
@@ -516,7 +533,8 @@ fun SettingsScreen(
                     icon = Icons.Default.Person,
                     title = "Name",
                     subtitle = uiState.userName.ifBlank { "Set your name" },
-                    onClick = { showUserNameDialog = true }
+                    onClick = { showUserNameDialog = true },
+                    showChevron = true
                 )
             }
 
@@ -551,7 +569,8 @@ fun SettingsScreen(
                     icon = Icons.Default.Alarm,
                     title = "Default Reminder",
                     subtitle = "${uiState.defaultReminderHours} hours before",
-                    onClick = { showReminderDialog = true }
+                    onClick = { showReminderDialog = true },
+                    showChevron = true
                 )
             }
 
@@ -560,7 +579,8 @@ fun SettingsScreen(
                     icon = Icons.Default.Palette,
                     title = "Theme",
                     subtitle = uiState.theme,
-                    onClick = { showThemeDialog = true }
+                    onClick = { showThemeDialog = true },
+                    showChevron = true
                 )
                 SettingsItem(
                     icon = Icons.Default.CalendarToday,
@@ -596,7 +616,7 @@ fun SettingsScreen(
                         text = "No custom categories yet",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                     )
                 } else {
                     uiState.customCategories.forEach { category ->
@@ -605,35 +625,44 @@ fun SettingsScreen(
                             MaterialTheme.colorScheme.primary
                         )
                         val iconText = category.icon.ifBlank { EventCategory.OTHER.emoji }
-                        ListItem(
-                            headlineContent = { Text(category.name) },
-                            supportingContent = { Text("Custom category") },
-                            leadingContent = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(accentColor.copy(alpha = 0.2f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = iconText,
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                }
-                            },
-                            trailingContent = {
-                                IconButton(
-                                    onClick = { viewModel.deleteCustomCategory(category.id) }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
-                                        contentDescription = "Delete ${category.name}",
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            AccentTile(
+                                emoji = iconText,
+                                accentColor = accentColor,
+                                size = 44.dp,
+                                corner = 16.dp
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = category.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Custom category",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
                             }
-                        )
+                            IconButton(
+                                onClick = { viewModel.deleteCustomCategory(category.id) }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DeleteOutline,
+                                    contentDescription = "Delete ${category.name}",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
                     }
                 }
                 SettingsItem(
@@ -694,13 +723,15 @@ fun SettingsScreen(
                     icon = Icons.Default.Upload,
                     title = "Export Backup",
                     subtitle = exportSubtitle,
-                    onClick = { viewModel.exportEventsToFile() }
+                    onClick = { viewModel.exportEventsToFile() },
+                    showChevron = true
                 )
                 SettingsItem(
                     icon = Icons.Default.Download,
                     title = "Import Backup",
                     subtitle = "Restore events, categories & settings from JSON",
-                    onClick = { viewModel.showImportDialog() }
+                    onClick = { viewModel.showImportDialog() },
+                    showChevron = true
                 )
                 SettingsItem(
                     icon = Icons.Default.Sync,
@@ -827,7 +858,8 @@ fun SettingsScreen(
                     title = "Clear All Events",
                     subtitle = "Delete all events permanently",
                     onClick = { viewModel.showClearConfirmDialog() },
-                    isDestructive = true
+                    isDestructive = true,
+                    showChevron = true
                 )
             }
 
@@ -975,28 +1007,27 @@ fun SettingsSection(
     titleColor: Color = MaterialTheme.colorScheme.primary,
     content: @Composable () -> Unit
 ) {
-    androidx.compose.material3.Surface(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 7.dp),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
-        ),
-        shadowElevation = 1.dp
+            .padding(horizontal = 20.dp)
+            .padding(top = 20.dp)
     ) {
-        Column(modifier = Modifier.padding(vertical = 8.dp)) {
-            Text(
-                text = title.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp,
-                color = titleColor,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
-            )
-            content()
+        EditorialEyebrow(text = title, color = titleColor)
+        Spacer(modifier = Modifier.height(10.dp))
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+            ),
+            shadowElevation = 1.dp
+        ) {
+            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                content()
+            }
         }
     }
 }
@@ -1008,22 +1039,72 @@ fun SettingsItem(
     subtitle: String,
     onClick: () -> Unit,
     trailing: @Composable (() -> Unit)? = null,
-    isDestructive: Boolean = false
+    isDestructive: Boolean = false,
+    showChevron: Boolean = false
 ) {
-    val errorColor = MaterialTheme.colorScheme.error
-    ListItem(
-        headlineContent = {
-            Text(title, color = if (isDestructive) errorColor else Color.Unspecified)
-        },
-        supportingContent = { Text(subtitle) },
-        leadingContent = {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = if (isDestructive) errorColor else LocalContentColor.current
+    val tileContainer = if (isDestructive) {
+        MaterialTheme.colorScheme.errorContainer
+    } else {
+        MaterialTheme.colorScheme.primaryContainer
+    }
+    val tileTint = if (isDestructive) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    val titleColor = if (isDestructive) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Surface(
+            modifier = Modifier.size(44.dp),
+            shape = RoundedCornerShape(16.dp),
+            color = tileContainer
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = tileTint,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = titleColor,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
-        },
-        trailingContent = trailing,
-        modifier = Modifier.clickable(onClick = onClick)
-    )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+        if (trailing != null) {
+            trailing()
+        } else if (showChevron) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
 }

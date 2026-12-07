@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,9 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,30 +21,33 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,11 +59,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -71,16 +74,23 @@ import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.domain.util.SmartSuggestion
 import com.eventstracker.domain.util.SuggestionGroup
 import com.eventstracker.domain.util.SuggestionAction
+import com.eventstracker.ui.components.AccentTile
 import com.eventstracker.ui.components.BottomNavigationBar
 import com.eventstracker.ui.components.EventCard
+import com.eventstracker.ui.components.HeaderIconButton
+import com.eventstracker.ui.components.MetaPill
+import com.eventstracker.ui.components.PageHeader
+import com.eventstracker.ui.components.SectionHeading
 import com.eventstracker.ui.components.TimeFilterChips
 import com.eventstracker.ui.components.WishGeneratorDialog
 import com.eventstracker.ui.navigation.Screen
 import com.eventstracker.ui.permissions.PermissionHelper
 import com.eventstracker.ui.theme.FavoriteGold
 import com.eventstracker.ui.theme.resolveEventAccentColor
+import com.eventstracker.ui.util.rememberToday
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
     onNavigateToAddEvent: () -> Unit,
@@ -97,6 +107,8 @@ fun MainScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     var hasPromptedNotificationPermission by rememberSaveable { mutableStateOf(false) }
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
+    val today by rememberToday()
+    val todayFormatter = remember { DateTimeFormatter.ofPattern("EEEE · d MMMM", Locale.getDefault()) }
 
     var canScheduleExact by remember { mutableStateOf(PermissionHelper.canScheduleExactAlarms(context)) }
 
@@ -162,58 +174,6 @@ fun MainScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "REMINDLY  ·  YOUR PEOPLE, YOUR MOMENTS",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = uiState.greeting,
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (!uiState.isLoading) {
-                            Text(
-                                text = homeSubtitle(uiState.selectedFilter, uiState.events.size),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            if (isSearchActive) {
-                                isSearchActive = false
-                                viewModel.updateSearchQuery("")
-                            } else {
-                                isSearchActive = true
-                            }
-                        }
-                    ) {
-                        Icon(
-                            imageVector = if (isSearchActive) Icons.Default.Close else Icons.Default.Search,
-                            contentDescription = if (isSearchActive) "Close search" else "Search events"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.background
-                )
-            )
-        },
         bottomBar = {
             BottomNavigationBar(
                 currentRoute = Screen.Main.route,
@@ -222,26 +182,54 @@ fun MainScreen(
                 onNavigateToCalendar = onNavigateToCalendar,
                 onNavigateToSettings = onNavigateToSettings
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onNavigateToAddEvent,
-                containerColor = MaterialTheme.colorScheme.primary
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Add Event"
-                )
-            }
         }
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(horizontal = 18.dp)
+                .padding(horizontal = 20.dp)
         ) {
+            Spacer(modifier = Modifier.height(10.dp))
+
+            PageHeader(
+                eyebrow = today.format(todayFormatter),
+                title = uiState.greeting,
+                subtitle = if (!uiState.isLoading) {
+                    homeSubtitle(uiState.selectedFilter, uiState.events.size)
+                } else {
+                    null
+                },
+                trailing = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        HeaderIconButton(
+                            icon = if (isSearchActive) Icons.Default.Close else Icons.Default.Search,
+                            contentDescription = if (isSearchActive) "Close search" else "Search events",
+                            onClick = {
+                                if (isSearchActive) {
+                                    isSearchActive = false
+                                    viewModel.updateSearchQuery("")
+                                } else {
+                                    isSearchActive = true
+                                }
+                            }
+                        )
+                        HeaderIconButton(
+                            icon = Icons.Default.Add,
+                            contentDescription = "Add Event",
+                            onClick = onNavigateToAddEvent,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            containerColor = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            )
+
             if (!canScheduleExact) {
+                Spacer(modifier = Modifier.height(12.dp))
                 ExactAlarmBanner(
                     onAllowClick = {
                         runCatching {
@@ -253,7 +241,7 @@ fun MainScreen(
 
             AnimatedVisibility(visible = isSearchActive || uiState.searchQuery.isNotEmpty()) {
                 Column {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
                         value = uiState.searchQuery,
                         onValueChange = { viewModel.updateSearchQuery(it) },
@@ -276,35 +264,57 @@ fun MainScreen(
                             }
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(20.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                        )
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             TimeFilterChips(
                 selectedFilter = uiState.selectedFilter,
                 onFilterSelected = { viewModel.selectFilter(it) }
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             if (uiState.isLoading) {
                 Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
                     CircularProgressIndicator()
                 }
             } else {
+                val clearSearch = {
+                    viewModel.updateSearchQuery("")
+                    isSearchActive = false
+                }
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(
-                        bottom = 88.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                    )
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = PaddingValues(bottom = 20.dp)
                 ) {
+                    item(key = "upcoming_moments_hero") {
+                        UpcomingMomentsHero(
+                            events = uiState.events,
+                            searchQuery = uiState.searchQuery,
+                            onNextEventClick = { event -> onNavigateToEditEvent(event.id) },
+                            onAddClick = onNavigateToAddEvent,
+                            onClearSearchClick = clearSearch
+                        )
+                    }
+
                     if (uiState.favoriteHighlights.isNotEmpty() && uiState.searchQuery.isBlank()) {
                         item(key = "favorite_highlights_section") {
                             FavoriteHighlightsSection(
@@ -326,43 +336,14 @@ fun MainScreen(
                         }
                     }
 
-                    if (uiState.events.isEmpty()) {
-                        item(key = "empty_events_state") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 48.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        text = if (uiState.searchQuery.isNotBlank()) "🔍" else "🎉",
-                                        style = MaterialTheme.typography.displayLarge
-                                    )
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    Text(
-                                        text = if (uiState.searchQuery.isNotBlank()) {
-                                            "No matching events"
-                                        } else {
-                                            "No events in this period"
-                                        },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = if (uiState.searchQuery.isNotBlank()) {
-                                            "Try clearing your search or switching tabs"
-                                        } else {
-                                            "Tap + to add your first event"
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
+                    if (uiState.events.isNotEmpty()) {
+                        item(key = "coming_up_heading") {
+                            SectionHeading(
+                                title = "Coming up",
+                                subtitle = homeSubtitle(uiState.selectedFilter, uiState.events.size)
+                            )
                         }
-                    } else {
+
                         items(uiState.events, key = { it.id }) { event ->
                             EventCard(
                                 event = event,
@@ -379,87 +360,309 @@ fun MainScreen(
     }
 }
 
+/**
+ * Prominent upcoming-moments summary: the next event in the current filter/search view,
+ * plus live counts computed from that same list. When the view is empty the panel
+ * itself carries the call to action, so Home never falls into a giant blank area.
+ */
+@Composable
+private fun UpcomingMomentsHero(
+    events: List<Event>,
+    searchQuery: String,
+    onNextEventClick: (Event) -> Unit,
+    onAddClick: () -> Unit,
+    onClearSearchClick: () -> Unit
+) {
+    val nextEvent = events.firstOrNull()
+    val favoritesInView = events.count { it.isFavorite }
+    val nextDateFormatter = remember { DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()) }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(32.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        shadowElevation = 2.dp
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // Soft decorative circles, clipped to the panel corners.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 28.dp)
+                    .size(120.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.07f))
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 90.dp, bottom = 18.dp)
+                    .size(54.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.06f))
+            )
+
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(26.dp)
+                                    .height(3.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(MaterialTheme.colorScheme.onPrimaryContainer)
+                            )
+                            Text(
+                                text = "UPCOMING MOMENTS",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    letterSpacing = 1.4.sp
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        if (nextEvent != null) {
+                            Text(
+                                text = nextEvent.displayTitle(),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "${EventDateUtils.nextOccurrenceDate(nextEvent).format(nextDateFormatter)} • ${nextEvent.effectiveCategoryLabel()}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            MetaPill(
+                                text = EventDateUtils.getDetailedCountdownText(nextEvent),
+                                accentColor = resolveEventAccentColor(nextEvent)
+                            )
+                        } else {
+                            Text(
+                                text = "Nothing in this view",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 2
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = if (searchQuery.isNotBlank()) {
+                                    "No moments match your search. Try different words, or clear the search."
+                                } else {
+                                    "No moments in this window yet. Pick another window above, or add one now."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = events.size.toString(),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "in view",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Favorite,
+                                    contentDescription = "Favorites in view",
+                                    tint = FavoriteGold,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = favoritesInView.toString(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                if (nextEvent != null) {
+                    Button(
+                        onClick = { onNextEventClick(nextEvent) },
+                        modifier = Modifier.height(46.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    ) {
+                        Text("Open next moment", style = MaterialTheme.typography.labelLarge)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                } else if (searchQuery.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = onClearSearchClick,
+                        modifier = Modifier.height(46.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.55f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    ) {
+                        Text("Clear search", style = MaterialTheme.typography.labelLarge)
+                    }
+                } else {
+                    Button(
+                        onClick = onAddClick,
+                        modifier = Modifier.height(46.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Add a moment", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun FavoriteHighlightsSection(
     favorites: List<Event>,
     onFavoriteClick: (Event) -> Unit,
     onSeeAllClick: () -> Unit
 ) {
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()) }
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "⭐ Favorite Highlights",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            TextButton(onClick = onSeeAllClick) {
-                Text("See all")
-            }
-        }
+        SectionHeading(
+            title = "Favorite moments",
+            actionLabel = "See all",
+            onActionClick = onSeeAllClick
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
 
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(vertical = 2.dp)
         ) {
             items(favorites, key = { "fav_highlight_${it.id}" }) { event ->
                 val accentColor = resolveEventAccentColor(event)
                 Card(
                     modifier = Modifier
-                        .width(156.dp)
+                        .width(176.dp)
                         .clickable { onFavoriteClick(event) },
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(26.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surface
                     ),
-                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .background(accentColor)
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
                         ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AccentTile(
+                                    emoji = event.effectiveIcon(),
+                                    accentColor = accentColor,
+                                    size = 42.dp,
+                                    corner = 14.dp
+                                )
+                                Spacer(modifier = Modifier.weight(1f))
+                                Icon(
+                                    imageVector = Icons.Filled.Favorite,
+                                    contentDescription = "Favorite",
+                                    tint = FavoriteGold,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
                             Text(
-                                text = event.effectiveIcon(),
-                                style = MaterialTheme.typography.titleMedium
+                                text = event.displayTitle(),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Icon(
-                                imageVector = Icons.Filled.Favorite,
-                                contentDescription = "Favorite",
-                                tint = FavoriteGold,
-                                modifier = Modifier.size(16.dp)
+
+                            Spacer(modifier = Modifier.height(3.dp))
+
+                            Text(
+                                text = EventDateUtils.nextOccurrenceDate(event).format(dateFormatter),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            MetaPill(
+                                text = EventDateUtils.getDetailedCountdownText(event),
+                                accentColor = accentColor
                             )
                         }
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        Text(
-                            text = event.displayTitle(),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        Spacer(modifier = Modifier.height(2.dp))
-
-                        Text(
-                            text = "⏳ ${EventDateUtils.getDetailedCountdownText(event)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = accentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
             }
@@ -470,14 +673,12 @@ private fun FavoriteHighlightsSection(
 @Composable
 private fun ExactAlarmBanner(onAllowClick: () -> Unit) {
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp),
-        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.errorContainer
     ) {
         Row(
-            modifier = Modifier.padding(start = 12.dp, end = 4.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -511,58 +712,72 @@ private fun SmartSuggestionsRow(
     onActionClick: (SmartSuggestion) -> Unit,
     onDismissClick: (SuggestionGroup) -> Unit
 ) {
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(vertical = 2.dp)
-    ) {
-        items(groups, key = { "suggestion_group_${it.eventId}" }) { group ->
-            Card(
-                modifier = Modifier.width(if (groups.size == 1) 340.dp else 300.dp),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-            ) {
-                Column(modifier = Modifier.padding(start = 12.dp, top = 4.dp, end = 4.dp, bottom = 6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "✨ ${group.eventTitle}",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(
-                            onClick = { onDismissClick(group) },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Dismiss suggestions for ${group.eventTitle}",
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SectionHeading(title = "Gentle suggestions")
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(vertical = 2.dp)
+        ) {
+            items(groups, key = { "suggestion_group_${it.eventId}" }) { group ->
+                Card(
+                    modifier = Modifier.width(if (groups.size == 1) 340.dp else 300.dp),
+                    shape = RoundedCornerShape(26.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                ) {
+                    Column(modifier = Modifier.padding(start = 14.dp, top = 10.dp, end = 8.dp, bottom = 12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AccentTile(
+                                icon = Icons.Default.AutoAwesome,
+                                size = 34.dp,
+                                corner = 12.dp
                             )
-                        }
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(end = 8.dp)
-                    ) {
-                        suggestionsFor(group).forEach { suggestion ->
-                            val label = when (suggestion.actionType) {
-                                SuggestionAction.SEND_WISHES -> "Send wishes"
-                                SuggestionAction.ENABLE_COUNTDOWN -> "Pin"
-                                SuggestionAction.UPGRADE_REMINDER -> "Boost"
-                            }
-                            AssistChip(
-                                onClick = { onActionClick(suggestion) },
-                                label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-                                colors = AssistChipDefaults.assistChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surface
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = group.eventTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { onDismissClick(group) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Dismiss suggestions for ${group.eventTitle}",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
-                            )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(end = 6.dp)
+                        ) {
+                            suggestionsFor(group).forEach { suggestion ->
+                                val label = when (suggestion.actionType) {
+                                    SuggestionAction.SEND_WISHES -> "Send wishes"
+                                    SuggestionAction.ENABLE_COUNTDOWN -> "Pin"
+                                    SuggestionAction.UPGRADE_REMINDER -> "Boost"
+                                }
+                                AssistChip(
+                                    onClick = { onActionClick(suggestion) },
+                                    label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surface
+                                    )
+                                )
+                            }
                         }
                     }
                 }
