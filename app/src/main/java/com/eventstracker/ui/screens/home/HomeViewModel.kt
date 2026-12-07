@@ -20,10 +20,12 @@ import com.eventstracker.ui.util.todayFlow
 import com.eventstracker.widgets.EventWidget
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -178,7 +180,7 @@ class HomeViewModel @Inject constructor(
                     favoriteHighlights = favoriteHighlights,
                     suggestionGroups = suggestionGroups
                 )
-            }.collect { computed ->
+            }.flowOn(Dispatchers.Default).collect { computed ->
                 _uiState.update { current ->
                     current.copy(
                         events = computed.events,

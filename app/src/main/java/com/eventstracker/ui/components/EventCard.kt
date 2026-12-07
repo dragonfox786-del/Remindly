@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -49,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,6 +71,22 @@ import com.eventstracker.ui.theme.FavoriteGold
 import com.eventstracker.ui.theme.resolveEventAccentColor
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.getDefault())
+private val DAY_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("d", Locale.getDefault())
+private val MONTH_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM", Locale.getDefault())
+private val WEEKDAY_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+
+@Immutable
+private class EventCardDisplay(
+    val formattedDate: String,
+    val day: String,
+    val month: String,
+    val weekday: String,
+    val countdownText: String,
+    val reminderBadgeText: String,
+    val turnsAge: Int?
+)
 
 /**
  * Editorial event card: accent top rule, emoji + date rail on the left, category eyebrow,
@@ -94,20 +111,26 @@ fun EventCard(
         label = "eventCardChevronRotation"
     )
 
-    val dateFormatter = remember { DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.getDefault()) }
-    val dayFormatter = remember { DateTimeFormatter.ofPattern("d", Locale.getDefault()) }
-    val monthFormatter = remember { DateTimeFormatter.ofPattern("MMM", Locale.getDefault()) }
-    val weekdayFormatter = remember { DateTimeFormatter.ofPattern("EEE", Locale.getDefault()) }
-    val displayDate = EventDateUtils.nextOccurrenceDate(event)
-    val formattedDate = displayDate.format(dateFormatter)
-    val countdownText = EventDateUtils.getDetailedCountdownText(event)
-    val reminderBadgeText = ReminderTriggers.cardLabel(event)
-    val turnsAge = EventDateUtils.turnsAge(event)
+    val display = remember(event) {
+        val displayDate = EventDateUtils.nextOccurrenceDate(event)
+        EventCardDisplay(
+            formattedDate = displayDate.format(DATE_FORMATTER),
+            day = displayDate.format(DAY_FORMATTER),
+            month = displayDate.format(MONTH_FORMATTER).uppercase(),
+            weekday = displayDate.format(WEEKDAY_FORMATTER),
+            countdownText = EventDateUtils.getDetailedCountdownText(event),
+            reminderBadgeText = ReminderTriggers.cardLabel(event),
+            turnsAge = EventDateUtils.turnsAge(event)
+        )
+    }
+    val formattedDate = display.formattedDate
+    val countdownText = display.countdownText
+    val reminderBadgeText = display.reminderBadgeText
+    val turnsAge = display.turnsAge
 
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .animateContentSize()
             .clickable { expanded = !expanded },
         shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(
@@ -147,21 +170,21 @@ fun EventCard(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = displayDate.format(dayFormatter),
+                            text = display.day,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1
                         )
                         Text(
-                            text = displayDate.format(monthFormatter).uppercase(),
+                            text = display.month,
                             style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.2.sp),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
                         Text(
-                            text = displayDate.format(weekdayFormatter),
+                            text = display.weekday,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
@@ -272,14 +295,16 @@ fun EventCard(
                     }
                 }
 
-                if (expanded) {
-                    EventCardExpandedContent(
-                        event = event,
-                        context = context,
-                        onEditClick = onClick,
-                        onDeleteClick = onDeleteClick,
-                        onSendWishesClick = onSendWishesClick
-                    )
+                AnimatedVisibility(visible = expanded) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        EventCardExpandedContent(
+                            event = event,
+                            context = context,
+                            onEditClick = onClick,
+                            onDeleteClick = onDeleteClick,
+                            onSendWishesClick = onSendWishesClick
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
