@@ -47,31 +47,45 @@ data class ImportPreviewUiState(
     val selectedCalendarIds: Set<Long> = emptySet(),
     val calendarCandidates: List<CalendarEventCandidate> = emptyList(),
     val selectedCalendarEventIds: Set<Long> = emptySet(),
+    val celebrationsOnly: Boolean = true,
+    val showOnlyNew: Boolean = false,
     val errorMessage: String? = null,
     val snackbarMessage: String? = null,
     val importCompleted: Boolean = false
 ) {
+    /** Candidates in scope after the source-specific filters (celebrations only for calendar). */
+    private val scopedCalendarCandidates: List<CalendarEventCandidate>
+        get() = if (celebrationsOnly) calendarCandidates.filter { it.isCelebration } else calendarCandidates
+
     val filteredContactCandidates: List<ContactCandidate>
         get() {
             val query = searchQuery.trim()
-            if (query.isEmpty()) return contactCandidates
             return contactCandidates.filter { candidate ->
-                candidate.name.contains(query, ignoreCase = true) ||
-                    candidate.category.displayName.contains(query, ignoreCase = true) ||
-                    candidate.phoneNumber.contains(query, ignoreCase = true)
+                (!showOnlyNew || !candidate.alreadyImported) &&
+                    (query.isEmpty() ||
+                        candidate.name.contains(query, ignoreCase = true) ||
+                        candidate.category.displayName.contains(query, ignoreCase = true) ||
+                        candidate.phoneNumber.contains(query, ignoreCase = true))
             }
         }
 
     val filteredCalendarCandidates: List<CalendarEventCandidate>
         get() {
             val query = searchQuery.trim()
-            if (query.isEmpty()) return calendarCandidates
-            return calendarCandidates.filter { candidate ->
-                candidate.title.contains(query, ignoreCase = true) ||
-                    candidate.calendarName.contains(query, ignoreCase = true) ||
-                    candidate.category.displayName.contains(query, ignoreCase = true) ||
-                    candidate.notes.contains(query, ignoreCase = true)
+            return scopedCalendarCandidates.filter { candidate ->
+                (!showOnlyNew || !candidate.alreadyImported) &&
+                    (query.isEmpty() ||
+                        candidate.title.contains(query, ignoreCase = true) ||
+                        candidate.calendarName.contains(query, ignoreCase = true) ||
+                        candidate.category.displayName.contains(query, ignoreCase = true) ||
+                        candidate.notes.contains(query, ignoreCase = true))
             }
+        }
+
+    /** Calendar candidates the import button would act on (selected, new, and in scope). */
+    val selectedCalendarCandidates: List<CalendarEventCandidate>
+        get() = scopedCalendarCandidates.filter {
+            !it.alreadyImported && it.calendarEventId in selectedCalendarEventIds
         }
 
     val selectedCount: Int
@@ -79,22 +93,31 @@ data class ImportPreviewUiState(
             ImportSource.CONTACTS -> contactCandidates.count {
                 !it.alreadyImported && contactCandidateKey(it) in selectedContactKeys
             }
-            ImportSource.CALENDAR -> calendarCandidates.count {
-                !it.alreadyImported && it.calendarEventId in selectedCalendarEventIds
-            }
+            ImportSource.CALENDAR -> selectedCalendarCandidates.size
         }
 
     val eligibleCount: Int
         get() = when (source) {
             ImportSource.CONTACTS -> contactCandidates.count { !it.alreadyImported }
-            ImportSource.CALENDAR -> calendarCandidates.count { !it.alreadyImported }
+            ImportSource.CALENDAR -> scopedCalendarCandidates.count { !it.alreadyImported }
         }
 
     val duplicateCount: Int
         get() = when (source) {
             ImportSource.CONTACTS -> contactCandidates.count { it.alreadyImported }
-            ImportSource.CALENDAR -> calendarCandidates.count { it.alreadyImported }
+            ImportSource.CALENDAR -> scopedCalendarCandidates.count { it.alreadyImported }
         }
+
+    /** Number of candidates in scope, regardless of search/new-only filtering. */
+    val totalInScopeCount: Int
+        get() = when (source) {
+            ImportSource.CONTACTS -> contactCandidates.size
+            ImportSource.CALENDAR -> scopedCalendarCandidates.size
+        }
+
+    /** Contact candidates that update an existing event (add phone/birth year) rather than insert. */
+    val updateCount: Int
+        get() = if (source == ImportSource.CONTACTS) contactCandidates.count { it.isUpdate } else 0
 
     val canSelectAllVisible: Boolean
         get() = when (source) {
@@ -201,6 +224,14 @@ class ImportPreviewViewModel @Inject constructor(
         _uiState.update { it.copy(searchQuery = query) }
     }
 
+    fun setShowOnlyNew(enabled: Boolean) {
+        _uiState.update { it.copy(showOnlyNew = enabled) }
+    }
+
+    fun setCelebrationsOnly(enabled: Boolean) {
+        _uiState.update { it.copy(celebrationsOnly = enabled) }
+    }
+
     fun toggleContactSelection(candidate: ContactCandidate) {
         if (candidate.alreadyImported) return
         val key = contactCandidateKey(candidate)
@@ -266,8 +297,11 @@ class ImportPreviewViewModel @Inject constructor(
                         val previouslyKnown = current.calendarCandidates.map { it.calendarEventId }.toSet()
                         val preselected = candidates
                             .filter { !it.alreadyImported }
+                            .filter {
+                                it.calendarEventId in current.selectedCalendarEventIds ||
+                                    (it.calendarEventId !in previouslyKnown && it.isCelebration)
+                            }
                             .map { it.calendarEventId }
-                            .filter { it in current.selectedCalendarEventIds || it !in previouslyKnown }
                             .toSet()
                         current.copy(
                             calendarCandidates = candidates,
@@ -348,6 +382,7 @@ class ImportPreviewViewModel @Inject constructor(
                 onSuccess = { importedEvents ->
                     val importedKeys = selected.map { contactCandidateKey(it) }.toSet()
                     val count = importedEvents.size
+                    val updatedCount = selected.count { it.isUpdate }
                     _uiState.update { current ->
                         current.copy(
                             isImporting = false,
@@ -360,7 +395,11 @@ class ImportPreviewViewModel @Inject constructor(
                             },
                             selectedContactKeys = current.selectedContactKeys - importedKeys,
                             snackbarMessage = if (count > 0) {
-                                "Imported $count event${if (count == 1) "" else "s"} from contacts"
+                                if (updatedCount == count) {
+                                    "Updated $count existing birthday${if (count == 1) "" else "s"}"
+                                } else {
+                                    "Imported $count event${if (count == 1) "" else "s"} from contacts"
+                                }
                             } else {
                                 "Selected events were already imported"
                             },
@@ -382,9 +421,7 @@ class ImportPreviewViewModel @Inject constructor(
     }
 
     private fun importSelectedCalendarEvents(state: ImportPreviewUiState) {
-        val selected = state.calendarCandidates.filter {
-            !it.alreadyImported && it.calendarEventId in state.selectedCalendarEventIds
-        }
+        val selected = state.selectedCalendarCandidates
         if (selected.isEmpty()) return
 
         _uiState.update { it.copy(isImporting = true, errorMessage = null) }
@@ -528,8 +565,11 @@ class ImportPreviewViewModel @Inject constructor(
                     val previouslyKnown = current.calendarCandidates.map { it.calendarEventId }.toSet()
                     val preselected = candidates
                         .filter { !it.alreadyImported }
+                        .filter {
+                            it.calendarEventId in current.selectedCalendarEventIds ||
+                                (it.calendarEventId !in previouslyKnown && it.isCelebration)
+                        }
                         .map { it.calendarEventId }
-                        .filter { it in current.selectedCalendarEventIds || it !in previouslyKnown }
                         .toSet()
                     current.copy(
                         calendarCandidates = candidates,

@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -242,6 +243,10 @@ fun OnboardingScreen(
                         notificationGranted = uiState.notificationGranted,
                         contactsGranted = uiState.contactsGranted,
                         calendarGranted = uiState.calendarGranted,
+                        exactAlarmGranted = uiState.exactAlarmGranted,
+                        onRequestExactAlarms = {
+                            context.startActivity(PermissionHelper.createExactAlarmSettingsIntent(context))
+                        },
                         onRequestNotifications = {
                             requestPermission(
                                 permission = PermissionHelper.notificationPermission,
@@ -486,6 +491,8 @@ private fun PermissionsStep(
     notificationGranted: Boolean,
     contactsGranted: Boolean,
     calendarGranted: Boolean,
+    exactAlarmGranted: Boolean,
+    onRequestExactAlarms: () -> Unit,
     onRequestNotifications: () -> Unit,
     onRequestContacts: () -> Unit,
     onRequestCalendar: () -> Unit
@@ -540,6 +547,17 @@ private fun PermissionsStep(
             description = "Receive timely event reminders and live favorite countdowns.",
             isGranted = notificationGranted,
             onAllowClick = onRequestNotifications
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        PermissionActionCard(
+            icon = Icons.Default.Alarm,
+            accentColor = BirthdayOrange,
+            title = "Exact alarms",
+            description = "Allow exact alarms so reminders arrive on time.",
+            isGranted = exactAlarmGranted,
+            onAllowClick = onRequestExactAlarms
         )
 
         Spacer(modifier = Modifier.height(12.dp))

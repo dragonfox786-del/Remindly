@@ -1,6 +1,8 @@
 package com.eventstracker.ui.screens.add
 
 import android.content.Context
+import android.net.Uri
+import android.provider.ContactsContract
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.eventstracker.data.local.SettingsDataStore
@@ -16,6 +18,7 @@ import com.eventstracker.notifications.ReminderScheduler
 import com.eventstracker.widgets.EventWidget
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import javax.inject.Inject
 
@@ -38,6 +42,9 @@ data class AddEditUiState(
     val color: String = "",
     val customCategoryName: String = "",
     val contactPhone: String = "",
+    /** Birth year to persist (BIRTHDAY only); from a picked contact, an edited event, or the checkbox. */
+    val birthYear: Int? = null,
+    val knowBirthYear: Boolean = false,
     val customCategories: List<CustomCategory> = emptyList(),
     val hour: Int = 9,
     val minute: Int = 0,
@@ -138,6 +145,8 @@ class AddEditViewModel @Inject constructor(
                         color = event.color,
                         customCategoryName = event.customCategoryName,
                         contactPhone = event.contactPhone,
+                        birthYear = event.birthYear,
+                        knowBirthYear = event.birthYear != null,
                         hour = localTime.hour,
                         minute = localTime.minute,
                         isLoading = false
@@ -158,7 +167,7 @@ class AddEditViewModel @Inject constructor(
             s.reminderType != base.reminderType || s.repeatRule != base.repeatRule ||
             s.icon != base.icon || s.color != base.color ||
             s.customCategoryName != base.customCategoryName ||
-            s.contactPhone != base.contactPhone
+            s.contactPhone != base.contactPhone || s.birthYear != base.birthYear
     }
 
     fun clearError() {
@@ -267,8 +276,113 @@ class AddEditViewModel @Inject constructor(
         _uiState.update { state ->
             val localDate = EventDateUtils.toLocalDate(dateMillis)
             val updatedMillis = EventDateUtils.toLocalEventMillis(localDate, state.hour, state.minute)
-            state.copy(date = updatedMillis, error = null)
+            state.copy(
+                date = updatedMillis,
+                birthYear = if (state.knowBirthYear) pastYearOrNull(localDate.year) else state.birthYear,
+                error = null
+            )
         }
+    }
+
+    /** "I know the birth year" checkbox: uses the picked date's year when it lies in the past. */
+    fun setKnowBirthYear(know: Boolean) {
+        _uiState.update { state ->
+            val year = EventDateUtils.toLocalDate(state.date).year
+            state.copy(
+                knowBirthYear = know,
+                birthYear = if (know) pastYearOrNull(year) else null
+            )
+        }
+    }
+
+    private fun pastYearOrNull(year: Int): Int? = year.takeIf { it < LocalDate.now().year }
+
+    /** Fills name / phone / birthday from a contact chosen with the system contact picker. */
+    fun applyPickedContact(contactUri: Uri) {
+        viewModelScope.launch {
+            val picked = withContext(Dispatchers.IO) {
+                runCatching { readContact(contactUri) }.getOrNull()
+            } ?: return@launch
+            _uiState.update { state ->
+                var next = state.copy(error = null)
+                if (picked.name.isNotBlank()) next = next.copy(title = picked.name)
+                if (picked.phone.isNotBlank()) next = next.copy(contactPhone = picked.phone)
+                val birthday = picked.birthday
+                if (birthday != null) {
+                    val knownYear = birthday.year
+                    val exactDate = if (knownYear != null) {
+                        runCatching { LocalDate.of(knownYear, birthday.month, birthday.day) }.getOrNull()
+                    } else {
+                        null
+                    }
+                    val date = exactDate
+                        ?: EventDateUtils.toLocalDate(EventDateUtils.birthdayBaseMillis(birthday))
+                    val millis = EventDateUtils.toLocalEventMillis(date, state.hour, state.minute)
+                    next = next.copy(
+                        category = EventCategory.BIRTHDAY,
+                        customCategoryName = "",
+                        date = millis,
+                        repeatRule = if (!state.isEditing && !repeatRuleTouched) RepeatRule.YEARLY else state.repeatRule,
+                        birthYear = knownYear?.takeIf { exactDate != null && it < LocalDate.now().year },
+                        knowBirthYear = knownYear != null && exactDate != null && knownYear < LocalDate.now().year
+                    )
+                }
+                next
+            }
+        }
+    }
+
+    private data class PickedContact(
+        val name: String,
+        val phone: String,
+        val birthday: EventDateUtils.ParsedContactDate?
+    )
+
+    private fun readContact(contactUri: Uri): PickedContact? {
+        val resolver = context.contentResolver
+        var contactId: String? = null
+        var name = ""
+        resolver.query(
+            contactUri,
+            arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
+            null, null, null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                contactId = cursor.getString(0)
+                name = cursor.getString(1).orEmpty()
+            }
+        }
+        val id = contactId ?: return null
+
+        var phone = ""
+        resolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+            "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
+            arrayOf(id),
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) phone = cursor.getString(0).orEmpty().trim()
+        }
+
+        var birthday: EventDateUtils.ParsedContactDate? = null
+        resolver.query(
+            ContactsContract.Data.CONTENT_URI,
+            arrayOf(ContactsContract.CommonDataKinds.Event.START_DATE),
+            "${ContactsContract.Data.CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ? AND " +
+                "${ContactsContract.CommonDataKinds.Event.TYPE} = ?",
+            arrayOf(
+                id,
+                ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE,
+                ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString()
+            ),
+            null
+        )?.use { cursor ->
+            while (birthday == null && cursor.moveToNext()) {
+                birthday = EventDateUtils.parseContactBirthday(cursor.getString(0).orEmpty())
+            }
+        }
+        return PickedContact(name, phone, birthday)
     }
 
     fun updateNotes(notes: String) {
@@ -323,7 +437,8 @@ class AddEditViewModel @Inject constructor(
                         color = state.color.trim(),
                         repeatRule = state.repeatRule,
                         customCategoryName = state.customCategoryName.trim(),
-                        contactPhone = state.contactPhone.trim()
+                        contactPhone = state.contactPhone.trim(),
+                        birthYear = resolvedBirthYear(state)
                     )
                 } else {
                     Event(
@@ -338,7 +453,8 @@ class AddEditViewModel @Inject constructor(
                         source = "manual",
                         repeatRule = state.repeatRule,
                         customCategoryName = state.customCategoryName.trim(),
-                        contactPhone = state.contactPhone.trim()
+                        contactPhone = state.contactPhone.trim(),
+                        birthYear = resolvedBirthYear(state)
                     )
                 }
 
@@ -360,6 +476,9 @@ class AddEditViewModel @Inject constructor(
             }
         }
     }
+
+    private fun resolvedBirthYear(state: AddEditUiState): Int? =
+        state.birthYear.takeIf { state.category == EventCategory.BIRTHDAY && state.customCategoryName.isBlank() }
 
     fun deleteEvent() {
         editingEventId?.let { id ->

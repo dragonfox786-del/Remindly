@@ -22,6 +22,7 @@ import javax.inject.Inject
 
 data class FavoritesUiState(
     val events: List<Event> = emptyList(),
+    val suggestions: List<Event> = emptyList(),
     val isLoading: Boolean = true
 )
 
@@ -38,6 +39,16 @@ class FavoritesViewModel @Inject constructor(
 
     init {
         observeFavorites()
+        observeSuggestions()
+    }
+
+    /** Next upcoming events, offered for one-tap favoriting when there are no favorites yet. */
+    private fun observeSuggestions() {
+        viewModelScope.launch {
+            eventRepository.getUpcomingEvents(limit = 5).collect { upcoming ->
+                _uiState.update { it.copy(suggestions = upcoming.filter { event -> !event.isFavorite }) }
+            }
+        }
     }
 
     private fun observeFavorites() {

@@ -12,6 +12,7 @@ import com.eventstracker.domain.model.TimeFilter
 import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.domain.util.GreetingHelper
 import com.eventstracker.domain.util.SmartSuggestion
+import com.eventstracker.domain.util.SuggestionGroup
 import com.eventstracker.domain.util.SuggestionAction
 import com.eventstracker.notifications.CountdownNotificationManager
 import com.eventstracker.notifications.ReminderScheduler
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -32,13 +34,13 @@ import javax.inject.Inject
 
 data class HomeUiState(
     val events: List<Event> = emptyList(),
-    val selectedFilter: TimeFilter = TimeFilter.TODAY,
+    val selectedFilter: TimeFilter = DEFAULT_HOME_FILTER,
     val isLoading: Boolean = true,
     val greeting: String = "",
     val userName: String = "",
     val searchQuery: String = "",
     val favoriteHighlights: List<Event> = emptyList(),
-    val smartSuggestions: List<SmartSuggestion> = emptyList(),
+    val suggestionGroups: List<SuggestionGroup> = emptyList(),
     val wishesTargetEvent: Event? = null,
     val pendingDeleteEvent: Event? = null
 )
@@ -46,7 +48,7 @@ data class HomeUiState(
 private data class HomeFilterInputs(
     val filter: TimeFilter,
     val searchQuery: String,
-    val dismissedSuggestions: Set<Pair<Long, SuggestionAction>>,
+    val dismissedSuggestionEvents: Set<Long>,
     val refreshTick: Int,
     val today: LocalDate
 )
@@ -58,7 +60,7 @@ private data class HomeComputedState(
     val userName: String,
     val searchQuery: String,
     val favoriteHighlights: List<Event>,
-    val smartSuggestions: List<SmartSuggestion>
+    val suggestionGroups: List<SuggestionGroup>
 )
 
 @HiltViewModel
@@ -70,16 +72,21 @@ class HomeViewModel @Inject constructor(
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
-    private val _selectedFilter = MutableStateFlow(TimeFilter.TODAY)
+    private val _selectedFilter = MutableStateFlow(DEFAULT_HOME_FILTER)
     private val _searchQuery = MutableStateFlow("")
-    private val _dismissedSuggestions = MutableStateFlow<Set<Pair<Long, SuggestionAction>>>(emptySet())
+    private val _dismissedSuggestions = MutableStateFlow<Set<Long>>(emptySet())
     private val _refreshTrigger = MutableStateFlow(0)
 
     private val _uiState = MutableStateFlow(HomeUiState(greeting = formatGreeting("")))
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     init {
-        observeEvents()
+        // Restore the last chosen filter before the first emission is shown.
+        viewModelScope.launch {
+            val saved = settingsDataStore.homeTimeFilter.first()
+            _selectedFilter.value = parseHomeFilter(saved)
+            observeEvents()
+        }
     }
 
     fun updateGreeting() {
@@ -99,7 +106,7 @@ class HomeViewModel @Inject constructor(
                 HomeFilterInputs(
                     filter = filter,
                     searchQuery = searchQuery,
-                    dismissedSuggestions = dismissedSuggestions,
+                    dismissedSuggestionEvents = dismissedSuggestions,
                     refreshTick = refreshTick,
                     today = today
                 )
@@ -156,8 +163,11 @@ class HomeViewModel @Inject constructor(
                     )
                     .take(6)
 
-                val smartSuggestions = GreetingHelper.buildSmartSuggestions(allEvents, today, zoneId)
-                    .filterNot { (it.eventId to it.actionType) in inputs.dismissedSuggestions }
+                val suggestionGroups = GreetingHelper.groupSuggestions(
+                    GreetingHelper.buildSmartSuggestions(allEvents, today, zoneId, limit = Int.MAX_VALUE)
+                        .filterNot { it.eventId in inputs.dismissedSuggestionEvents },
+                    allEvents
+                )
 
                 HomeComputedState(
                     events = sortedEvents,
@@ -166,7 +176,7 @@ class HomeViewModel @Inject constructor(
                     userName = userName,
                     searchQuery = inputs.searchQuery,
                     favoriteHighlights = favoriteHighlights,
-                    smartSuggestions = smartSuggestions
+                    suggestionGroups = suggestionGroups
                 )
             }.collect { computed ->
                 _uiState.update { current ->
@@ -178,7 +188,7 @@ class HomeViewModel @Inject constructor(
                         userName = computed.userName,
                         searchQuery = computed.searchQuery,
                         favoriteHighlights = computed.favoriteHighlights,
-                        smartSuggestions = computed.smartSuggestions
+                        suggestionGroups = computed.suggestionGroups
                     )
                 }
             }
@@ -187,14 +197,15 @@ class HomeViewModel @Inject constructor(
 
     fun selectFilter(filter: TimeFilter) {
         _selectedFilter.value = filter
+        viewModelScope.launch { settingsDataStore.setHomeTimeFilter(filter.name) }
     }
 
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
     }
 
-    fun dismissSuggestion(suggestion: SmartSuggestion) {
-        _dismissedSuggestions.update { it + (suggestion.eventId to suggestion.actionType) }
+    fun dismissSuggestionGroup(group: SuggestionGroup) {
+        _dismissedSuggestions.update { it + group.eventId }
     }
 
     fun applySuggestion(suggestion: SmartSuggestion) {
@@ -284,5 +295,22 @@ class HomeViewModel @Inject constructor(
         }
         val trimmedName = userName.trim()
         return if (trimmedName.isNotEmpty()) "$base, $trimmedName" else base
+    }
+}
+
+internal val DEFAULT_HOME_FILTER = TimeFilter.FIFTEEN_DAYS
+
+internal fun parseHomeFilter(saved: String?): TimeFilter =
+    TimeFilter.entries.firstOrNull { it.name == saved } ?: DEFAULT_HOME_FILTER
+
+/** Subtitle matching the selected filter, e.g. "5 events in the next 15 days". */
+internal fun homeSubtitle(filter: TimeFilter, count: Int): String {
+    val noun = if (count == 1) "event" else "events"
+    val amount = if (count == 0) "No" else count.toString()
+    return when (filter) {
+        TimeFilter.TODAY -> "$amount $noun today"
+        TimeFilter.TOMORROW -> "$amount $noun tomorrow"
+        TimeFilter.FIFTEEN_DAYS -> "$amount $noun in the next 15 days"
+        TimeFilter.SIXTY_DAYS -> "$amount $noun in the next 60 days"
     }
 }

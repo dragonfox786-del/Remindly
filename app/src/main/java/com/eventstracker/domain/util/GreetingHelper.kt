@@ -20,10 +20,32 @@ data class SmartSuggestion(
     val actionType: SuggestionAction
 )
 
+/** All suggestions for one event, shown as a single compact card. */
+data class SuggestionGroup(
+    val eventId: Long,
+    val eventTitle: String,
+    val suggestions: List<SmartSuggestion>
+)
+
 object GreetingHelper {
 
+    /** Groups suggestions by event (keeping order), at most [maxEvents] groups. */
+    fun groupSuggestions(
+        suggestions: List<SmartSuggestion>,
+        events: List<Event>,
+        maxEvents: Int = 2
+    ): List<SuggestionGroup> {
+        val titles = events.associate { it.id to it.displayTitle().trim().ifBlank { "this event" } }
+        return suggestions
+            .groupBy { it.eventId }
+            .map { (id, list) ->
+                SuggestionGroup(id, titles[id] ?: "this event", list.sortedBy { it.actionType.ordinal })
+            }
+            .take(maxEvents)
+    }
+
     fun generateWishes(event: Event): List<String> {
-        val name = event.title.trim().ifBlank { "Friend" }
+        val name = event.displayTitle().trim().ifBlank { "Friend" }
         val customLabel = event.customCategoryName.trim()
 
         return when (event.category) {
@@ -64,7 +86,8 @@ object GreetingHelper {
     fun buildSmartSuggestions(
         events: List<Event>,
         today: LocalDate = LocalDate.now(),
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        limit: Int = 3
     ): List<SmartSuggestion> {
         data class Candidate(
             val daysUntil: Long,
@@ -80,7 +103,7 @@ object GreetingHelper {
             val daysUntil = ChronoUnit.DAYS.between(today, nextDate)
             if (daysUntil < 0L) continue
 
-            val eventLabel = event.title.trim().ifBlank { "this event" }
+            val eventLabel = event.displayTitle().trim().ifBlank { "this event" }
 
             if (daysUntil == 0L) {
                 candidates.add(
@@ -143,7 +166,7 @@ object GreetingHelper {
                     .thenBy { it.priority }
                     .thenBy { it.eventTitle }
             )
-            .take(3)
+            .take(limit)
             .map { it.suggestion }
     }
 }

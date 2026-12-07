@@ -45,6 +45,8 @@ data class SettingsUiState(
     val userName: String = "",
     val countdownNotificationsEnabled: Boolean = true,
     val autoBackupEnabled: Boolean = false,
+    val autoBackupPromptDismissed: Boolean = true,
+    val eventCount: Int = 0,
     val lastBackupTimestamp: Long = 0L,
     val widgetShowFavoritesFirst: Boolean = true,
     val calendarMondayFirst: Boolean = true,
@@ -120,11 +122,20 @@ class SettingsViewModel @Inject constructor(
         )
     }
 
+    private data class BackupPrefs(
+        val autoBackupEnabled: Boolean,
+        val lastBackupTimestamp: Long,
+        val promptDismissed: Boolean,
+        val eventCount: Int
+    )
+
     private val backupPrefsFlow = combine(
         settingsDataStore.autoBackupEnabled,
-        settingsDataStore.lastBackupTimestamp
-    ) { autoBackupEnabled, lastBackupTimestamp ->
-        autoBackupEnabled to lastBackupTimestamp
+        settingsDataStore.lastBackupTimestamp,
+        settingsDataStore.autoBackupPromptDismissed,
+        eventRepository.getAllEvents()
+    ) { autoBackupEnabled, lastBackupTimestamp, promptDismissed, events ->
+        BackupPrefs(autoBackupEnabled, lastBackupTimestamp, promptDismissed, events.size)
     }
 
     val uiState: StateFlow<SettingsUiState> = combine(
@@ -148,8 +159,10 @@ class SettingsViewModel @Inject constructor(
             importFileLoaded = transient.importFileLoaded,
             userName = displayPrefs.userName,
             countdownNotificationsEnabled = notificationPrefs.second,
-            autoBackupEnabled = backupPrefs.first,
-            lastBackupTimestamp = backupPrefs.second,
+            autoBackupEnabled = backupPrefs.autoBackupEnabled,
+            autoBackupPromptDismissed = backupPrefs.promptDismissed,
+            eventCount = backupPrefs.eventCount,
+            lastBackupTimestamp = backupPrefs.lastBackupTimestamp,
             widgetShowFavoritesFirst = displayPrefs.widgetShowFavoritesFirst,
             calendarMondayFirst = displayPrefs.calendarMondayFirst,
             calendarPermissionGranted = transient.calendarPermissionGranted,
@@ -221,6 +234,19 @@ class SettingsViewModel @Inject constructor(
     fun toggleAutoBackup(enabled: Boolean) {
         viewModelScope.launch {
             settingsDataStore.setAutoBackupEnabled(enabled)
+        }
+    }
+
+    fun dismissAutoBackupPrompt() {
+        viewModelScope.launch {
+            settingsDataStore.setAutoBackupPromptDismissed(true)
+        }
+    }
+
+    fun enableAutoBackupFromPrompt() {
+        viewModelScope.launch {
+            settingsDataStore.setAutoBackupEnabled(true)
+            settingsDataStore.setAutoBackupPromptDismissed(true)
         }
     }
 

@@ -219,7 +219,7 @@ class CountdownNotificationManager @Inject constructor(
         val countdownText = EventDateUtils.getDetailedCountdownText(event, nowMillis, zoneId)
         val notification = NotificationCompat.Builder(context, RemindlyApp.COUNTDOWN_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("${event.effectiveIcon()} ${event.title}")
+            .setContentTitle("${event.effectiveIcon()} ${event.notificationTitle()}")
             .setContentText("⏳ $countdownText")
             .setColor(categoryColor.toArgb())
             .setOngoing(true)

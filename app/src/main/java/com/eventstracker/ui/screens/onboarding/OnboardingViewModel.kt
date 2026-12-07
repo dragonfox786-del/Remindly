@@ -23,6 +23,7 @@ data class OnboardingUiState(
     val notificationGranted: Boolean = false,
     val contactsGranted: Boolean = false,
     val calendarGranted: Boolean = false,
+    val exactAlarmGranted: Boolean = true,
     val isImporting: Boolean = false,
     val isImportingContacts: Boolean = false,
     val isImportingCalendar: Boolean = false,
@@ -48,7 +49,8 @@ class OnboardingViewModel @Inject constructor(
         OnboardingUiState(
             notificationGranted = PermissionHelper.hasNotificationPermission(context),
             contactsGranted = PermissionHelper.hasContactsPermission(context),
-            calendarGranted = PermissionHelper.hasCalendarPermission(context)
+            calendarGranted = PermissionHelper.hasCalendarPermission(context),
+            exactAlarmGranted = PermissionHelper.canScheduleExactAlarms(context)
         )
     )
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
@@ -86,7 +88,8 @@ class OnboardingViewModel @Inject constructor(
             it.copy(
                 notificationGranted = PermissionHelper.hasNotificationPermission(context),
                 contactsGranted = PermissionHelper.hasContactsPermission(context),
-                calendarGranted = PermissionHelper.hasCalendarPermission(context)
+                calendarGranted = PermissionHelper.hasCalendarPermission(context),
+                exactAlarmGranted = PermissionHelper.canScheduleExactAlarms(context)
             )
         }
     }

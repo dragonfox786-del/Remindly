@@ -23,6 +23,7 @@ import com.eventstracker.data.repository.EventRepository
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.domain.util.TitleMatcher
 import com.eventstracker.ui.permissions.PermissionHelper
 import com.eventstracker.ui.theme.AnniversaryPurple
 import com.eventstracker.ui.theme.BirthdayOrange
@@ -99,7 +100,8 @@ class ReminderReceiver : BroadcastReceiver() {
                         title = title,
                         categoryColor = categoryColor,
                         event = event,
-                        occurrenceMillis = occurrenceMillis
+                        occurrenceMillis = occurrenceMillis,
+                        isBirthday = category == EventCategory.BIRTHDAY
                     )
                 }
 
@@ -123,7 +125,8 @@ class ReminderReceiver : BroadcastReceiver() {
         title: String,
         categoryColor: Color,
         event: Event?,
-        occurrenceMillis: Long
+        occurrenceMillis: Long,
+        isBirthday: Boolean
     ) {
         val notificationId = eventId.toInt()
         val nowMillis = System.currentTimeMillis()
@@ -191,7 +194,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val contentText = formatReminderContentText(event, resolvedOccurrenceMillis, nowMillis)
         val expandedText = buildString {
             append(contentText)
-            if (event != null && event.reminderType.hours < 24) {
+            if (event != null && event.reminderType.isInterval) {
                 append("\n🔔 Reminder repeats every ${event.reminderType.hours}h")
             }
             if (!event?.notes.isNullOrBlank()) {
@@ -202,7 +205,7 @@ class ReminderReceiver : BroadcastReceiver() {
 
         val notification = NotificationCompat.Builder(context, RemindlyApp.REMINDER_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("$icon $title")
+            .setContentTitle("$icon ${if (isBirthday) TitleMatcher.birthdayLabel(title) else title}")
             .setContentText(contentText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
             .setColor(categoryColor.toArgb())

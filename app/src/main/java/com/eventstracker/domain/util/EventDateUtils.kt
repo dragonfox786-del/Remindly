@@ -255,6 +255,19 @@ object EventDateUtils {
         }
     }
 
+    /** Age turned at the next occurrence ("Turns N") when [Event.birthYear] is known and plausible, else null. */
+    fun turnsAge(
+        event: Event,
+        today: LocalDate? = null,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Int? {
+        val birthYear = event.birthYear ?: return null
+        if (event.category != EventCategory.BIRTHDAY) return null
+        val resolvedToday = today ?: LocalDate.now(zoneId)
+        val age = nextOccurrenceDate(event, resolvedToday, zoneId).year - birthYear
+        return age.takeIf { it in 1..130 }
+    }
+
     fun getCountdownText(
         event: Event,
         today: LocalDate? = null,

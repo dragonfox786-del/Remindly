@@ -27,7 +27,7 @@ object BackupValidation {
 
     /** Returns [hours] if it matches a supported reminder interval, otherwise null. */
     fun normalizeReminderHours(hours: Int): Int? =
-        ReminderType.entries.firstOrNull { it.hours == hours }?.hours
+        if (ReminderType.isSupportedHours(hours)) hours else null
 
     fun normalizeUserName(raw: String): String = raw.trim().take(MAX_USER_NAME_LENGTH)
 }

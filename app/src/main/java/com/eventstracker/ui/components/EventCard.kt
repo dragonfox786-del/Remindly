@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.domain.util.ReminderTriggers
 import com.eventstracker.ui.theme.FavoriteGold
 import com.eventstracker.ui.theme.resolveEventAccentColor
 import java.time.format.DateTimeFormatter
@@ -94,11 +95,8 @@ fun EventCard(
     val displayDate = EventDateUtils.nextOccurrenceDate(event)
     val formattedDate = displayDate.format(dateFormatter)
     val countdownText = EventDateUtils.getDetailedCountdownText(event)
-    val reminderBadgeText = if (event.reminderType.hours < 24) {
-        "Every ${event.reminderType.hours}h"
-    } else {
-        "24h before"
-    }
+    val reminderBadgeText = ReminderTriggers.cardLabel(event)
+    val turnsAge = EventDateUtils.turnsAge(event)
 
     Card(
         modifier = modifier
@@ -139,7 +137,7 @@ fun EventCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = event.title,
+                            text = event.displayTitle(),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 2,
@@ -189,7 +187,7 @@ fun EventCard(
                     Spacer(modifier = Modifier.height(2.dp))
 
                     Text(
-                        text = "⏳ $countdownText",
+                        text = if (turnsAge != null) "⏳ $countdownText • Turns $turnsAge" else "⏳ $countdownText",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Medium,
                         color = accentColor

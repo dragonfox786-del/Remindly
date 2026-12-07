@@ -11,6 +11,7 @@ import com.eventstracker.data.repository.EventRepository
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.ReminderType
 import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.domain.util.ReminderTriggers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
@@ -76,6 +77,17 @@ class ReminderScheduler @Inject constructor(
             effectiveNow = maxOf(now, triggeredOccurrenceMillis + OCCURRENCE_ADVANCE_MILLIS)
         }
 
+        when (event.reminderType) {
+            ReminderType.NONE -> return
+            ReminderType.ON_THE_DAY,
+            ReminderType.ONE_WEEK_BEFORE,
+            ReminderType.WEEK_AND_DAY_BEFORE -> {
+                scheduleOffsetReminder(event, now, effectiveNow)
+                return
+            }
+            else -> Unit
+        }
+
         var occurrenceMillis = EventDateUtils.nextOccurrenceMillis(event, effectiveNow)
         if (!EventDateUtils.isRecurring(event) && occurrenceMillis <= effectiveNow) return
 
@@ -110,8 +122,8 @@ class ReminderScheduler @Inject constructor(
                 }
             }
         } else {
+            if (!event.reminderType.isInterval) return
             val interval = event.reminderType.hours * 3_600_000L
-            if (interval <= 0L) return
 
             val windowStart = occurrenceMillis - TWENTY_FOUR_HOURS_MILLIS
             var trigger = windowStart
@@ -128,6 +140,33 @@ class ReminderScheduler @Inject constructor(
                     isDefault24h = false
                 )
             }
+        }
+    }
+
+    /**
+     * Fixed-offset reminders (on the day, 1 week before, 1 week + 1 day before). Only the next strictly
+     * future trigger is armed, so a stage that already fired is never armed again; once every stage of an
+     * occurrence has passed, a recurring event moves on to its next occurrence.
+     */
+    private fun scheduleOffsetReminder(event: Event, now: Long, effectiveNow: Long) {
+        var occurrenceMillis = EventDateUtils.nextOccurrenceMillis(event, effectiveNow)
+        repeat(MAX_OCCURRENCE_LOOKAHEAD) {
+            val trigger = ReminderTriggers.nextOffsetTrigger(event.reminderType, occurrenceMillis, now)
+            if (trigger != null) {
+                scheduleAlarmForEvent(
+                    event = event,
+                    triggerTime = trigger,
+                    occurrenceMillis = occurrenceMillis,
+                    isRepeating = false,
+                    isDefault24h = false
+                )
+                return
+            }
+            if (!EventDateUtils.isRecurring(event)) return
+            occurrenceMillis = EventDateUtils.nextOccurrenceMillis(
+                event,
+                maxOf(now, occurrenceMillis + OCCURRENCE_ADVANCE_MILLIS)
+            )
         }
     }
 
@@ -319,5 +358,6 @@ class ReminderScheduler @Inject constructor(
         private const val TWENTY_FOUR_HOURS_MILLIS = 24 * 3_600_000L
         private const val OCCURRENCE_ADVANCE_MILLIS = 60_000L
         private const val CLOCK_DRIFT_GRACE_MILLIS = 60_000L
+        private const val MAX_OCCURRENCE_LOOKAHEAD = 3
     }
 }

@@ -70,6 +70,7 @@ class BackupManager @Inject constructor(
                 put("repeatRule", event.repeatRule.name)
                 put("customCategoryName", event.customCategoryName)
                 put("contactPhone", event.contactPhone)
+                event.birthYear?.let { put("birthYear", it) }
             }
             eventsArray.put(jsonObject)
         }
@@ -303,7 +304,8 @@ class BackupManager @Inject constructor(
             createdAt = createdAt,
             repeatRule = repeatRule,
             customCategoryName = obj.safeString("customCategoryName", ""),
-            contactPhone = obj.safeString("contactPhone", "")
+            contactPhone = obj.safeString("contactPhone", ""),
+            birthYear = obj.optInt("birthYear", 0).takeIf { it in 1..9999 }
         )
     }
 

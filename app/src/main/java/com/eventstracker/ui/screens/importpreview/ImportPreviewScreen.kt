@@ -165,6 +165,7 @@ fun ImportPreviewScreen(
         ImportSource.CONTACTS -> uiState.contactCandidates.size
         ImportSource.CALENDAR -> uiState.calendarCandidates.size
     }
+    val hasNothingToImport = uiState.eligibleCount == 0
 
     Scaffold(
         topBar = {
@@ -202,7 +203,8 @@ fun ImportPreviewScreen(
                     ) {
                         Button(
                             onClick = { viewModel.importSelected() },
-                            enabled = uiState.selectedCount > 0 &&
+                            enabled = !hasNothingToImport &&
+                                uiState.selectedCount > 0 &&
                                 !uiState.isImporting &&
                                 !uiState.isScanning &&
                                 !uiState.importCompleted,
@@ -219,7 +221,17 @@ fun ImportPreviewScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Importing...")
                             } else {
-                                Text("Import Selected (${uiState.selectedCount})")
+                                Text(
+                                    if (hasNothingToImport) {
+                                        "Nothing new to import"
+                                    } else if (uiState.source == ImportSource.CONTACTS &&
+                                        uiState.contactCandidates.none { !it.alreadyImported && !it.isUpdate }
+                                    ) {
+                                        "Update Selected (${uiState.selectedCount})"
+                                    } else {
+                                        "Import Selected (${uiState.selectedCount})"
+                                    }
+                                )
                             }
                         }
                     }
@@ -292,6 +304,8 @@ fun ImportPreviewScreen(
                         dateTimeFormatter = dateTimeFormatter,
                         onToggleCalendarFilter = viewModel::toggleCalendarFilter,
                         onSearchQueryChange = viewModel::updateSearchQuery,
+                        onShowOnlyNewChange = viewModel::setShowOnlyNew,
+                        onCelebrationsOnlyChange = viewModel::setCelebrationsOnly,
                         onSelectAll = viewModel::selectAll,
                         onClearSelection = viewModel::clearSelection,
                         onToggleContact = viewModel::toggleContactSelection,
@@ -311,6 +325,8 @@ private fun ImportPreviewContent(
     dateTimeFormatter: DateTimeFormatter,
     onToggleCalendarFilter: (Long) -> Unit,
     onSearchQueryChange: (String) -> Unit,
+    onShowOnlyNewChange: (Boolean) -> Unit,
+    onCelebrationsOnlyChange: (Boolean) -> Unit,
     onSelectAll: () -> Unit,
     onClearSelection: () -> Unit,
     onToggleContact: (ContactCandidate) -> Unit,
@@ -404,14 +420,44 @@ private fun ImportPreviewContent(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        val nothingNew = uiState.eligibleCount == 0 && uiState.totalInScopeCount > 0
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (uiState.source == ImportSource.CALENDAR) {
+                FilterChip(
+                    selected = uiState.celebrationsOnly,
+                    onClick = { onCelebrationsOnlyChange(!uiState.celebrationsOnly) },
+                    label = { Text("Birthdays & anniversaries only") }
+                )
+            }
+            FilterChip(
+                selected = uiState.showOnlyNew,
+                onClick = { onShowOnlyNewChange(!uiState.showOnlyNew) },
+                label = { Text("Show only new") }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val summaryText = buildString {
-                append("${uiState.selectedCount} of ${uiState.eligibleCount} selected")
-                if (uiState.duplicateCount > 0) {
-                    append(" • ${uiState.duplicateCount} already added")
+            val itemWord = if (uiState.source == ImportSource.CONTACTS) "contacts" else "events"
+            val summaryText = if (nothingNew) {
+                "All ${uiState.totalInScopeCount} $itemWord are already in Remindly"
+            } else {
+                buildString {
+                    append("${uiState.selectedCount} of ${uiState.eligibleCount} selected")
+                    if (uiState.updateCount > 0) {
+                        append(" • ${uiState.updateCount} will add phone")
+                    }
+                    if (uiState.duplicateCount > 0) {
+                        append(" • ${uiState.duplicateCount} already added")
+                    }
                 }
             }
             Text(
@@ -419,20 +465,20 @@ private fun ImportPreviewContent(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
 
             TextButton(
                 onClick = onSelectAll,
-                enabled = uiState.canSelectAllVisible && !uiState.isScanning && !uiState.isImporting
+                enabled = !nothingNew && uiState.canSelectAllVisible && !uiState.isScanning && !uiState.isImporting
             ) {
                 Text("Select All")
             }
 
             TextButton(
                 onClick = onClearSelection,
-                enabled = uiState.selectedCount > 0 && !uiState.isScanning && !uiState.isImporting
+                enabled = !nothingNew && uiState.selectedCount > 0 && !uiState.isScanning && !uiState.isImporting
             ) {
                 Text("Clear")
             }
@@ -475,6 +521,8 @@ private fun ImportPreviewContent(
                     EmptyCandidatesState(
                         message = if (uiState.searchQuery.isNotBlank()) {
                             "No contacts match \"${uiState.searchQuery.trim()}\"."
+                        } else if (uiState.totalInScopeCount > 0) {
+                            "Nothing new to show. Turn off \"Show only new\" to see everything."
                         } else {
                             "No birthdays or anniversaries were found in your contacts."
                         },
@@ -511,6 +559,10 @@ private fun ImportPreviewContent(
                     EmptyCandidatesState(
                         message = if (uiState.searchQuery.isNotBlank()) {
                             "No calendar events match \"${uiState.searchQuery.trim()}\"."
+                        } else if (uiState.totalInScopeCount > 0) {
+                            "Nothing new to show. Turn off \"Show only new\" to see everything."
+                        } else if (uiState.celebrationsOnly && uiState.calendarCandidates.isNotEmpty()) {
+                            "No birthdays or anniversaries found. Turn off \"Birthdays & anniversaries only\" to see all events."
                         } else {
                             "No upcoming events were found in the selected calendars."
                         },
@@ -701,6 +753,13 @@ private fun ContactCandidateCard(
                             icon = Icons.Default.CheckCircle,
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    } else if (candidate.isUpdate) {
+                        PreviewBadge(
+                            label = if (candidate.phoneNumber.isNotBlank()) "Will add phone" else "Will add birth year",
+                            icon = Icons.Default.Phone,
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
                         )
                     }
                 }

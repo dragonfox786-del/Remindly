@@ -90,4 +90,15 @@ class EventModelTest {
         assertEquals("💼", customEvent.effectiveIcon())
         assertEquals("Work", customEvent.effectiveCategoryLabel())
     }
+
+    @Test
+    fun reminderType_newOptionsParseAndDoNotLeakIntoHours() {
+        assertEquals(ReminderType.NONE, ReminderType.fromString("none"))
+        assertEquals(ReminderType.ON_THE_DAY, ReminderType.fromString("ON_THE_DAY"))
+        assertEquals(ReminderType.ONE_WEEK_BEFORE, ReminderType.fromString("one_week_before"))
+        assertEquals(ReminderType.WEEK_AND_DAY_BEFORE, ReminderType.fromString("WEEK_AND_DAY_BEFORE"))
+        assertEquals(ReminderType.DEFAULT, ReminderType.fromHours(0))
+        assertEquals(listOf(7 * 86_400_000L, 86_400_000L), ReminderType.WEEK_AND_DAY_BEFORE.offsetsMillis)
+        assertEquals(emptyList<Long>(), ReminderType.NONE.offsetsMillis)
+    }
 }

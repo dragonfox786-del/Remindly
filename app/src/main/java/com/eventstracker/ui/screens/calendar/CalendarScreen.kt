@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.util.EventDateUtils
@@ -85,7 +86,7 @@ fun CalendarScreen(
         AlertDialog(
             onDismissRequest = { eventToDelete = null },
             title = { Text("Delete Event") },
-            text = { Text("Are you sure you want to delete \"${target.title}\"?") },
+            text = { Text("Are you sure you want to delete \"${target.displayTitle()}\"?") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -215,7 +216,7 @@ fun CalendarScreen(
                     } else {
                         val dayDate = uiState.selectedMonth.atDay(day)
                         val dayEvents = uiState.eventsByDay[day].orEmpty()
-                        val dotColors = dayEvents.map { resolveEventAccentColor(it) }.distinct().take(3)
+                        val dotColors = dayEvents.map { resolveEventAccentColor(it) }.take(3)
                         val isSelected = dayDate == uiState.selectedDate
                         val isToday = dayDate == today
 
@@ -237,6 +238,7 @@ fun CalendarScreen(
                                 .height(42.dp),
                             contentAlignment = Alignment.Center
                         ) {
+                            Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
@@ -287,6 +289,23 @@ fun CalendarScreen(
                                         }
                                     }
                                 }
+                            }
+                            if (dayEvents.size > 3) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(14.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.tertiary),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (dayEvents.size > 9) "9+" else dayEvents.size.toString(),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                                        color = MaterialTheme.colorScheme.onTertiary
+                                    )
+                                }
+                            }
                             }
                         }
                     }

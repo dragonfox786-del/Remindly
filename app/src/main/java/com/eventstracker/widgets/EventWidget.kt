@@ -268,7 +268,7 @@ class EventWidget : GlanceAppWidget() {
                 }
                 Spacer(modifier = GlanceModifier.height(6.dp))
                 Text(
-                    text = nextEvent.title,
+                    text = nextEvent.displayTitle(),
                     style = TextStyle(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
@@ -339,9 +339,9 @@ class EventWidget : GlanceAppWidget() {
                     ) {
                         Text(
                             text = if (event.isFavorite) {
-                                "${event.effectiveIcon()} ⭐ ${event.title}"
+                                "${event.effectiveIcon()} ⭐ ${event.displayTitle()}"
                             } else {
-                                "${event.effectiveIcon()} ${event.title}"
+                                "${event.effectiveIcon()} ${event.displayTitle()}"
                             },
                             style = TextStyle(
                                 fontSize = 13.sp,
@@ -443,7 +443,7 @@ class EventWidget : GlanceAppWidget() {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (event.isFavorite) "⭐ ${event.title}" else event.title,
+                                text = if (event.isFavorite) "⭐ ${event.displayTitle()}" else event.displayTitle(),
                                 style = TextStyle(
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,

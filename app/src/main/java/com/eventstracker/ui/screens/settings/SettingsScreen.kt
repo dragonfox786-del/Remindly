@@ -44,13 +44,17 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -458,6 +462,46 @@ fun SettingsScreen(
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
         ) {
+            if (!uiState.isLoading &&
+                !uiState.autoBackupEnabled &&
+                uiState.eventCount > 0 &&
+                !uiState.autoBackupPromptDismissed
+            ) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "Turn on daily auto-backup?",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Keep a daily local copy of your events so you never lose them.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(onClick = { viewModel.dismissAutoBackupPrompt() }) {
+                                Text("Not now")
+                            }
+                            Button(onClick = { viewModel.enableAutoBackupFromPrompt() }) {
+                                Text("Turn on")
+                            }
+                        }
+                    }
+                }
+            }
+
             SettingsSection(title = "Profile") {
                 SettingsItem(
                     icon = Icons.Default.Person,
@@ -661,12 +705,6 @@ fun SettingsScreen(
                         )
                     }
                 )
-                SettingsItem(
-                    icon = Icons.Default.Delete,
-                    title = "Clear All Events",
-                    subtitle = "Delete all events permanently",
-                    onClick = { viewModel.showClearConfirmDialog() }
-                )
             }
 
             SettingsSection(title = "Permissions") {
@@ -771,6 +809,16 @@ fun SettingsScreen(
                             )
                         }
                     }
+                )
+            }
+
+            SettingsSection(title = "Danger zone", titleColor = MaterialTheme.colorScheme.error) {
+                SettingsItem(
+                    icon = Icons.Default.Delete,
+                    title = "Clear All Events",
+                    subtitle = "Delete all events permanently",
+                    onClick = { viewModel.showClearConfirmDialog() },
+                    isDestructive = true
                 )
             }
 
@@ -915,13 +963,14 @@ private fun AddCustomCategoryDialog(
 @Composable
 fun SettingsSection(
     title: String,
+    titleColor: Color = MaterialTheme.colorScheme.primary,
     content: @Composable () -> Unit
 ) {
     Column(modifier = Modifier.padding(vertical = 8.dp)) {
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+            color = titleColor,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
         content()
@@ -935,12 +984,22 @@ fun SettingsItem(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
-    trailing: @Composable (() -> Unit)? = null
+    trailing: @Composable (() -> Unit)? = null,
+    isDestructive: Boolean = false
 ) {
+    val errorColor = MaterialTheme.colorScheme.error
     ListItem(
-        headlineContent = { Text(title) },
+        headlineContent = {
+            Text(title, color = if (isDestructive) errorColor else Color.Unspecified)
+        },
         supportingContent = { Text(subtitle) },
-        leadingContent = { Icon(icon, contentDescription = null) },
+        leadingContent = {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (isDestructive) errorColor else LocalContentColor.current
+            )
+        },
         trailingContent = trailing,
         modifier = Modifier.clickable(onClick = onClick)
     )

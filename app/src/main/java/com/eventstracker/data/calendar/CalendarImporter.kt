@@ -44,7 +44,9 @@ data class CalendarEventCandidate(
     val isAllDay: Boolean,
     val repeatRule: RepeatRule,
     val notes: String,
-    val alreadyImported: Boolean
+    val alreadyImported: Boolean,
+    /** True for birthdays/anniversaries and events from a device birthdays calendar. */
+    val isCelebration: Boolean = true
 )
 
 @Singleton
@@ -204,7 +206,10 @@ class CalendarImporter @Inject constructor(
                         isAllDay = isAllDay,
                         repeatRule = repeatRule,
                         notes = description,
-                        alreadyImported = false
+                        alreadyImported = false,
+                        isCelebration = category == EventCategory.BIRTHDAY ||
+                            category == EventCategory.ANNIVERSARY ||
+                            calendarName.contains("birthday", ignoreCase = true)
                     )
                 }
             }

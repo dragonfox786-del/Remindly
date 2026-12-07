@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
@@ -36,6 +37,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -70,6 +72,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.eventstracker.ui.permissions.PermissionHelper
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -88,6 +93,18 @@ import com.eventstracker.ui.theme.parseHexColor
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val REMINDER_OPTION_ORDER = listOf(
+    ReminderType.NONE,
+    ReminderType.ON_THE_DAY,
+    ReminderType.DEFAULT,
+    ReminderType.ONE_WEEK_BEFORE,
+    ReminderType.WEEK_AND_DAY_BEFORE,
+    ReminderType.TWO_HOURS,
+    ReminderType.THREE_HOURS,
+    ReminderType.SIX_HOURS,
+    ReminderType.TWELVE_HOURS
+)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -114,6 +131,20 @@ fun AddEditEventScreen(
     val dateFormatter = remember { DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.getDefault()) }
     val timeFormatter = remember(is24Hour) {
         DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm a", Locale.getDefault())
+    }
+
+    val pickContactLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickContact()
+    ) { uri -> if (uri != null) viewModel.applyPickedContact(uri) }
+    val contactsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted -> if (granted) pickContactLauncher.launch(null) }
+    val onPickContact: () -> Unit = {
+        if (PermissionHelper.hasContactsPermission(context)) {
+            pickContactLauncher.launch(null)
+        } else {
+            contactsPermissionLauncher.launch(PermissionHelper.contactsPermission)
+        }
     }
 
     LaunchedEffect(eventId, initialDateMillis) {
@@ -263,6 +294,12 @@ fun AddEditEventScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = { viewModel.saveEvent() },
+                        enabled = !uiState.isSaving
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = "Save")
+                    }
                     if (uiState.isEditing) {
                         IconButton(onClick = { showDeleteDialog = true }) {
                             Icon(
@@ -334,6 +371,12 @@ fun AddEditEventScreen(
                         null
                     }
                 )
+
+                TextButton(onClick = onPickContact) {
+                    Icon(Icons.Default.Contacts, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Pick from contacts")
+                }
 
                 // Category & Custom Categories
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -448,6 +491,28 @@ fun AddEditEventScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                if (uiState.category == EventCategory.BIRTHDAY && uiState.customCategoryName.isBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { viewModel.setKnowBirthYear(!uiState.knowBirthYear) },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = uiState.knowBirthYear,
+                            onCheckedChange = { viewModel.setKnowBirthYear(it) }
+                        )
+                        Text(
+                            text = if (uiState.birthYear != null) {
+                                "I know the birth year (${uiState.birthYear})"
+                            } else {
+                                "I know the birth year"
+                            },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
                     }
                 }
 
@@ -600,7 +665,7 @@ fun AddEditEventScreen(
                         text = "Reminder",
                         style = MaterialTheme.typography.titleMedium
                     )
-                    ReminderType.entries.forEach { reminder ->
+                    REMINDER_OPTION_ORDER.forEach { reminder ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,16 +30,18 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +69,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.domain.util.SmartSuggestion
+import com.eventstracker.domain.util.SuggestionGroup
 import com.eventstracker.domain.util.SuggestionAction
 import com.eventstracker.ui.components.BottomNavigationBar
 import com.eventstracker.ui.components.EventCard
@@ -91,6 +98,8 @@ fun MainScreen(
     var hasPromptedNotificationPermission by rememberSaveable { mutableStateOf(false) }
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
 
+    var canScheduleExact by remember { mutableStateOf(PermissionHelper.canScheduleExactAlarms(context)) }
+
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { }
@@ -117,6 +126,7 @@ fun MainScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.updateGreeting()
+                canScheduleExact = PermissionHelper.canScheduleExactAlarms(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -162,9 +172,9 @@ fun MainScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (uiState.events.isNotEmpty()) {
+                        if (!uiState.isLoading) {
                             Text(
-                                text = "You have ${uiState.events.size} upcoming event${if (uiState.events.size > 1) "s" else ""} 🎉",
+                                text = homeSubtitle(uiState.selectedFilter, uiState.events.size),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -222,6 +232,16 @@ fun MainScreen(
                 .padding(paddingValues)
                 .padding(horizontal = 16.dp)
         ) {
+            if (!canScheduleExact) {
+                ExactAlarmBanner(
+                    onAllowClick = {
+                        runCatching {
+                            context.startActivity(PermissionHelper.createExactAlarmSettingsIntent(context))
+                        }
+                    }
+                )
+            }
+
             AnimatedVisibility(visible = isSearchActive || uiState.searchQuery.isNotEmpty()) {
                 Column {
                     Spacer(modifier = Modifier.height(8.dp))
@@ -272,7 +292,9 @@ fun MainScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 84.dp)
+                    contentPadding = PaddingValues(
+                        bottom = 88.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    )
                 ) {
                     if (uiState.favoriteHighlights.isNotEmpty() && uiState.searchQuery.isBlank()) {
                         item(key = "favorite_highlights_section") {
@@ -284,23 +306,13 @@ fun MainScreen(
                         }
                     }
 
-                    if (uiState.smartSuggestions.isNotEmpty()) {
-                        item(key = "smart_suggestions_header") {
-                            Text(
-                                text = "✨ Smart Suggestions",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
-                        }
-                        items(
-                            items = uiState.smartSuggestions,
-                            key = { "suggestion_${it.eventId}_${it.actionType.name}" }
-                        ) { suggestion ->
-                            SmartSuggestionCard(
-                                suggestion = suggestion,
-                                onActionClick = { viewModel.applySuggestion(suggestion) },
-                                onDismissClick = { viewModel.dismissSuggestion(suggestion) }
+                    if (uiState.suggestionGroups.isNotEmpty()) {
+                        item(key = "smart_suggestions") {
+                            SmartSuggestionsRow(
+                                groups = uiState.suggestionGroups,
+                                suggestionsFor = { it.suggestions },
+                                onActionClick = { viewModel.applySuggestion(it) },
+                                onDismissClick = { viewModel.dismissSuggestionGroup(it) }
                             )
                         }
                     }
@@ -422,7 +434,7 @@ private fun FavoriteHighlightsSection(
                         Spacer(modifier = Modifier.height(6.dp))
 
                         Text(
-                            text = event.title,
+                            text = event.displayTitle(),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -447,78 +459,103 @@ private fun FavoriteHighlightsSection(
 }
 
 @Composable
-private fun SmartSuggestionCard(
-    suggestion: SmartSuggestion,
-    onActionClick: () -> Unit,
-    onDismissClick: () -> Unit
-) {
-    val actionLabel = when (suggestion.actionType) {
-        SuggestionAction.SEND_WISHES -> "Send Wishes"
-        SuggestionAction.ENABLE_COUNTDOWN -> "Pin"
-        SuggestionAction.UPGRADE_REMINDER -> "Boost 6h"
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+private fun ExactAlarmBanner(onAllowClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.errorContainer
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp)
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            Text(
+                text = "Reminders may arrive late",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                onClick = onAllowClick,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
             ) {
                 Text(
-                    text = suggestion.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    text = "Allow exact alarms",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                IconButton(
-                    onClick = onDismissClick,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Dismiss suggestion",
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = suggestion.message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+/** Compact, one card per event (at most 2), horizontally scrollable so the list stays above the fold. */
+@Composable
+private fun SmartSuggestionsRow(
+    groups: List<SuggestionGroup>,
+    suggestionsFor: (SuggestionGroup) -> List<SmartSuggestion>,
+    onActionClick: (SmartSuggestion) -> Unit,
+    onDismissClick: (SuggestionGroup) -> Unit
+) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(vertical = 2.dp)
+    ) {
+        items(groups, key = { "suggestion_group_${it.eventId}" }) { group ->
+            Card(
+                modifier = Modifier.width(if (groups.size == 1) 340.dp else 300.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
             ) {
-                FilledTonalButton(
-                    onClick = onActionClick,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = actionLabel,
-                        style = MaterialTheme.typography.labelMedium
-                    )
+                Column(modifier = Modifier.padding(start = 12.dp, top = 4.dp, end = 4.dp, bottom = 6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "✨ ${group.eventTitle}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { onDismissClick(group) },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Dismiss suggestions for ${group.eventTitle}",
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
+                        suggestionsFor(group).forEach { suggestion ->
+                            val label = when (suggestion.actionType) {
+                                SuggestionAction.SEND_WISHES -> "Send wishes"
+                                SuggestionAction.ENABLE_COUNTDOWN -> "Pin"
+                                SuggestionAction.UPGRADE_REMINDER -> "Boost"
+                            }
+                            AssistChip(
+                                onClick = { onActionClick(suggestion) },
+                                label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                                colors = AssistChipDefaults.assistChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surface
+                                )
+                            )
+                        }
+                    }
                 }
             }
         }

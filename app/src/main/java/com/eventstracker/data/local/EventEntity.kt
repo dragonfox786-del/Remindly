@@ -32,7 +32,8 @@ data class EventEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val repeatRule: String = "YEARLY",
     val customCategoryName: String = "",
-    val contactPhone: String = ""
+    val contactPhone: String = "",
+    val birthYear: Int? = null
 ) {
     fun toDomain(): Event {
         val resolvedCategory = EventCategory.fromString(category)
@@ -55,7 +56,8 @@ data class EventEntity(
             createdAt = createdAt,
             repeatRule = resolvedRepeatRule,
             customCategoryName = customCategoryName,
-            contactPhone = contactPhone
+            contactPhone = contactPhone,
+            birthYear = birthYear
         )
     }
 
@@ -74,7 +76,8 @@ data class EventEntity(
             createdAt = event.createdAt,
             repeatRule = event.repeatRule.name,
             customCategoryName = event.customCategoryName,
-            contactPhone = event.contactPhone
+            contactPhone = event.contactPhone,
+            birthYear = event.birthYear
         )
     }
 }

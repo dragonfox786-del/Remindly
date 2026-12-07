@@ -44,4 +44,21 @@ class TitleMatcherTest {
     fun bareBirthdayTitleIsNotEmptied() {
         assertEquals("birthday", TitleMatcher.birthdayPersonKey("Birthday"))
     }
+
+    @Test
+    fun displayNameKeepsOriginalCasing() {
+        assertEquals("Jane Doe", TitleMatcher.displayName("Jane Doe's birthday"))
+        assertEquals("SHUBHAM WAN", TitleMatcher.displayName("SHUBHAM WAN's BIRTHDAY"))
+        assertEquals("Jane Doe", TitleMatcher.displayName("Jane Doe’s Birthday"))
+        assertEquals("James", TitleMatcher.displayName("James' birthday"))
+        assertEquals("Jane Doe", TitleMatcher.displayName("Birthday of Jane Doe"))
+        assertEquals("Jane Doe", TitleMatcher.displayName("  Jane   Doe  "))
+        assertEquals("Birthday", TitleMatcher.displayName("Birthday"))
+    }
+
+    @Test
+    fun birthdayLabelAppendsPossessive() {
+        assertEquals("Jane Doe's birthday", TitleMatcher.birthdayLabel("Jane Doe"))
+        assertEquals("Jane Doe's birthday", TitleMatcher.birthdayLabel("Jane Doe's birthday"))
+    }
 }

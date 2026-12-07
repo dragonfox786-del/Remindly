@@ -30,6 +30,8 @@ class SettingsDataStore @Inject constructor(
         val WIDGET_SHOW_FAVORITES_FIRST = booleanPreferencesKey("widget_show_favorites_first")
         val CALENDAR_MONDAY_FIRST = booleanPreferencesKey("calendar_monday_first")
         val SELECTED_CALENDAR_IDS = stringSetPreferencesKey("selected_calendar_ids")
+        val HOME_TIME_FILTER = stringPreferencesKey("home_time_filter")
+        val AUTO_BACKUP_PROMPT_DISMISSED = booleanPreferencesKey("auto_backup_prompt_dismissed")
     }
 
     val theme: Flow<String> = dataStore.data.map { it[THEME] ?: "System" }
@@ -43,6 +45,9 @@ class SettingsDataStore @Inject constructor(
     val widgetShowFavoritesFirst: Flow<Boolean> = dataStore.data.map { it[WIDGET_SHOW_FAVORITES_FIRST] ?: true }
     val calendarMondayFirst: Flow<Boolean> = dataStore.data.map { it[CALENDAR_MONDAY_FIRST] ?: true }
     val selectedCalendarIds: Flow<Set<String>> = dataStore.data.map { it[SELECTED_CALENDAR_IDS] ?: emptySet() }
+    /** Name of the last Home TimeFilter the user picked; null = never picked (use the default). */
+    val homeTimeFilter: Flow<String?> = dataStore.data.map { it[HOME_TIME_FILTER] }
+    val autoBackupPromptDismissed: Flow<Boolean> = dataStore.data.map { it[AUTO_BACKUP_PROMPT_DISMISSED] ?: false }
 
     suspend fun setTheme(theme: String) { dataStore.edit { it[THEME] = theme } }
     suspend fun setNotificationsEnabled(enabled: Boolean) { dataStore.edit { it[NOTIFICATIONS_ENABLED] = enabled } }
@@ -55,4 +60,6 @@ class SettingsDataStore @Inject constructor(
     suspend fun setWidgetShowFavoritesFirst(favoritesFirst: Boolean) { dataStore.edit { it[WIDGET_SHOW_FAVORITES_FIRST] = favoritesFirst } }
     suspend fun setCalendarMondayFirst(mondayFirst: Boolean) { dataStore.edit { it[CALENDAR_MONDAY_FIRST] = mondayFirst } }
     suspend fun setSelectedCalendarIds(ids: Set<String>) { dataStore.edit { it[SELECTED_CALENDAR_IDS] = ids } }
+    suspend fun setHomeTimeFilter(filter: String) { dataStore.edit { it[HOME_TIME_FILTER] = filter } }
+    suspend fun setAutoBackupPromptDismissed(dismissed: Boolean) { dataStore.edit { it[AUTO_BACKUP_PROMPT_DISMISSED] = dismissed } }
 }

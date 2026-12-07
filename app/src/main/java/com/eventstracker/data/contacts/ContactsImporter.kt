@@ -32,8 +32,15 @@ data class ContactCandidate(
     val rawDate: String,
     val eventDateMillis: Long,
     val phoneNumber: String,
-    val alreadyImported: Boolean
-)
+    val alreadyImported: Boolean,
+    /** Year of birth from the contact, when the contact's date includes a plausible one. */
+    val birthYear: Int? = null,
+    /** Set when an existing event matches this contact but is missing its phone/birth year. */
+    val existingEventId: Long? = null
+) {
+    /** True when this candidate would update an existing event instead of inserting a new one. */
+    val isUpdate: Boolean get() = existingEventId != null && !alreadyImported
+}
 
 @Singleton
 class ContactsImporter @Inject constructor(
@@ -144,12 +151,18 @@ class ContactsImporter @Inject constructor(
                         nowMillis = nowMillis,
                         zoneId = zoneId
                     )
-                    val alreadyImported = eventRepository.findDuplicate(
+                    val phoneNumber = phoneMap[contactId].orEmpty()
+                    val birthYear = plausibleBirthYear(parsedDate.year, category)
+                    val duplicate = eventRepository.findDuplicate(
                         title = contactName,
                         date = eventDateMillis,
                         category = category
-                    ) != null
-                    val phoneNumber = phoneMap[contactId].orEmpty()
+                    )
+                    val needsUpdate = duplicate != null && (
+                        (duplicate.contactPhone.isBlank() && phoneNumber.isNotBlank()) ||
+                            (duplicate.birthYear == null && birthYear != null)
+                        )
+                    val alreadyImported = duplicate != null && !needsUpdate
 
                     candidates.add(
                         ContactCandidate(
@@ -160,7 +173,9 @@ class ContactsImporter @Inject constructor(
                             rawDate = rawDate,
                             eventDateMillis = eventDateMillis,
                             phoneNumber = phoneNumber,
-                            alreadyImported = alreadyImported
+                            alreadyImported = alreadyImported,
+                            birthYear = birthYear,
+                            existingEventId = if (needsUpdate) duplicate?.id else null
                         )
                     )
                 }
@@ -182,11 +197,23 @@ class ContactsImporter @Inject constructor(
                     return@runCatching emptyList()
                 }
 
+                // Update candidates: fill phone/birth year on the existing event, nothing else.
+                val updatedEvents = mutableListOf<Event>()
+                for (candidate in eligible.filter { it.existingEventId != null }) {
+                    val existing = eventRepository.getEventById(candidate.existingEventId!!) ?: continue
+                    val newPhone = if (existing.contactPhone.isBlank()) candidate.phoneNumber else existing.contactPhone
+                    val newYear = existing.birthYear ?: candidate.birthYear
+                    if (newPhone == existing.contactPhone && newYear == existing.birthYear) continue
+                    val updated = existing.copy(contactPhone = newPhone, birthYear = newYear)
+                    eventRepository.updateEvent(updated)
+                    updatedEvents.add(updated)
+                }
+
                 val defaultHours = settingsDataStore.defaultReminderHours.first()
                 val defaultReminderType = ReminderType.fromHours(defaultHours)
 
                 val newEvents = mutableListOf<Event>()
-                for (candidate in eligible) {
+                for (candidate in eligible.filter { it.existingEventId == null }) {
                     val existing = eventRepository.findDuplicate(
                         title = candidate.name,
                         date = candidate.eventDateMillis,
@@ -217,24 +244,30 @@ class ContactsImporter @Inject constructor(
                                 reminderType = defaultReminderType,
                                 source = "contacts",
                                 repeatRule = RepeatRule.YEARLY,
-                                contactPhone = candidate.phoneNumber
+                                contactPhone = candidate.phoneNumber,
+                                birthYear = candidate.birthYear
                             )
                         )
                     }
                 }
 
-                if (newEvents.isEmpty()) {
-                    return@runCatching emptyList()
+                val insertedEvents = if (newEvents.isEmpty()) {
+                    emptyList()
+                } else {
+                    val insertedIds = eventRepository.insertEvents(newEvents)
+                    newEvents.zip(insertedIds) { event, id -> event.copy(id = id) }
                 }
 
-                val insertedIds = eventRepository.insertEvents(newEvents)
-                val insertedEvents = newEvents.zip(insertedIds) { event, id -> event.copy(id = id) }
+                if (insertedEvents.isNotEmpty()) {
+                    reminderScheduler.rescheduleAll(insertedEvents)
+                }
+                if (insertedEvents.isNotEmpty() || updatedEvents.isNotEmpty()) {
+                    countdownNotificationManager.refreshCountdowns()
+                    EventWidget.updateAllWidgets(context)
+                }
 
-                reminderScheduler.rescheduleAll(insertedEvents)
-                countdownNotificationManager.refreshCountdowns()
-                EventWidget.updateAllWidgets(context)
-
-                insertedEvents
+                // Updated events count as processed so the UI marks them done.
+                insertedEvents + updatedEvents
             }
         }
 
@@ -248,6 +281,12 @@ class ContactsImporter @Inject constructor(
                 importSelected(toImport).getOrThrow()
             }
         }
+    }
+
+    private fun plausibleBirthYear(year: Int?, category: EventCategory): Int? {
+        if (category != EventCategory.BIRTHDAY || year == null) return null
+        val currentYear = java.time.LocalDate.now().year
+        return year.takeIf { it in 1900..currentYear }
     }
 
     private fun loadPhoneNumbersMap(resolver: android.content.ContentResolver): Map<Long, String> {

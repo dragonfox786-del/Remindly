@@ -73,7 +73,7 @@ fun WishGeneratorDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "✨ Wishes for ${event.title}",
+                text = "✨ Wishes for ${event.displayTitle()}",
                 style = MaterialTheme.typography.titleLarge
             )
         },
