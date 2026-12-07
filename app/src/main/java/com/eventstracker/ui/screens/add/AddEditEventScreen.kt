@@ -1,5 +1,6 @@
 package com.eventstracker.ui.screens.add
 
+import com.eventstracker.security.rememberSensitiveAction
 import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -132,6 +133,7 @@ fun AddEditEventScreen(
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
 
+    val authorize = rememberSensitiveAction()
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     val requestBack: () -> Unit = {
@@ -203,8 +205,10 @@ fun AddEditEventScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.deleteEvent()
-                        showDeleteDialog = false
+                        authorize("Delete event") {
+                            viewModel.deleteEvent()
+                            showDeleteDialog = false
+                        }
                     }
                 ) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)

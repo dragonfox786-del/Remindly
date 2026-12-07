@@ -1,5 +1,7 @@
 package com.eventstracker.ui.screens.settings
 
+import com.eventstracker.security.AppLockSettingsSection
+import com.eventstracker.security.rememberSensitiveAction
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -122,6 +124,7 @@ fun SettingsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    val authorize = rememberSensitiveAction()
 
     var showThemeDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
@@ -252,7 +255,7 @@ fun SettingsScreen(
             text = { Text("This will permanently delete all events. This action cannot be undone.") },
             confirmButton = {
                 TextButton(
-                    onClick = { viewModel.clearAllEvents() },
+                    onClick = { authorize("Clear all events") { viewModel.clearAllEvents() } },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
                     Text("Delete All")
@@ -652,7 +655,11 @@ fun SettingsScreen(
                                 )
                             }
                             IconButton(
-                                onClick = { viewModel.deleteCustomCategory(category.id) }
+                                onClick = {
+                                    authorize("Delete \"${category.name}\"") {
+                                        viewModel.deleteCustomCategory(category.id)
+                                    }
+                                }
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.DeleteOutline,
@@ -849,6 +856,10 @@ fun SettingsScreen(
                     }
                 )
             }
+
+            AppLockSettingsSection(
+                onMessage = { message -> coroutineScope.launch { snackbarHostState.showSnackbar(message) } }
+            )
 
             SettingsSection(title = "Danger zone", titleColor = MaterialTheme.colorScheme.error) {
                 SettingsItem(

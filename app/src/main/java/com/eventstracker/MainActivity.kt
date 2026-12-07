@@ -1,24 +1,39 @@
 package com.eventstracker
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.eventstracker.notifications.CountdownNotificationManager
+import com.eventstracker.security.AppLockController
+import com.eventstracker.security.AppLockHost
+import com.eventstracker.security.AppLockManager
+import com.eventstracker.security.LocalAppLock
 import com.eventstracker.ui.navigation.RemindlyNavHost
 import com.eventstracker.ui.theme.RemindlyTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+// FragmentActivity (a ComponentActivity) is required by androidx.biometric's BiometricPrompt.
+class MainActivity : FragmentActivity() {
+
+    @Inject lateinit var appLockManager: AppLockManager
+    private lateinit var appLock: AppLockController
 
     private var pendingOpenEventId by mutableStateOf<Long?>(null)
     private var pendingWishesEventId by mutableStateOf<Long?>(null)
@@ -26,25 +41,55 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        appLock = AppLockController(this, appLockManager)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.CREATED) {
+                appLockManager.config.collect { config ->
+                    // Keep event details out of the Recents thumbnail while the lock is on.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        setRecentsScreenshotEnabled(!config.enabled)
+                    }
+                }
+            }
+        }
         if (savedInstanceState == null) {
             pendingOpenEventId = extractOpenEventId(intent)
             pendingWishesEventId = extractOpenWishesEventId(intent)
         }
         setContent {
             RemindlyTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    RemindlyNavHost(
-                        initialEventId = pendingOpenEventId,
-                        initialWishesEventId = pendingWishesEventId,
-                        onInitialEventConsumed = { pendingOpenEventId = null },
-                        onInitialWishesConsumed = { pendingWishesEventId = null }
-                    )
+                CompositionLocalProvider(LocalAppLock provides appLock) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
+                        AppLockHost(appLock) {
+                            RemindlyNavHost(
+                                initialEventId = pendingOpenEventId,
+                                initialWishesEventId = pendingWishesEventId,
+                                onInitialEventConsumed = { pendingOpenEventId = null },
+                                onInitialWishesConsumed = { pendingWishesEventId = null }
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        appLockManager.onAppForegrounded()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        appLock.autoPromptUnlock()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) appLockManager.onAppBackgrounded()
     }
 
     override fun onNewIntent(intent: Intent) {

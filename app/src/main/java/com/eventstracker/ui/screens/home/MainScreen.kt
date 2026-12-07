@@ -1,5 +1,6 @@
 package com.eventstracker.ui.screens.home
 
+import com.eventstracker.security.rememberSensitiveAction
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -147,13 +148,14 @@ fun MainScreen(
         }
     }
 
+    val authorize = rememberSensitiveAction()
     uiState.pendingDeleteEvent?.let { eventToDelete ->
         AlertDialog(
             onDismissRequest = { viewModel.dismissDeleteEvent() },
             title = { Text("Delete Event") },
             text = { Text("Are you sure you want to delete \"${eventToDelete.title}\"?") },
             confirmButton = {
-                TextButton(onClick = { viewModel.confirmDeleteEvent() }) {
+                TextButton(onClick = { authorize("Delete event") { viewModel.confirmDeleteEvent() } }) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             },

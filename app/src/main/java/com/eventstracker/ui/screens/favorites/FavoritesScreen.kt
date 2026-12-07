@@ -1,5 +1,6 @@
 package com.eventstracker.ui.screens.favorites
 
+import com.eventstracker.security.rememberSensitiveAction
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,6 +82,7 @@ fun FavoritesScreen(
     viewModel: FavoritesViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val authorize = rememberSensitiveAction()
     var eventToDelete by remember { mutableStateOf<Event?>(null) }
     var wishesTargetEvent by remember { mutableStateOf<Event?>(null) }
 
@@ -92,8 +94,10 @@ fun FavoritesScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.deleteEvent(target)
-                        eventToDelete = null
+                        authorize("Delete event") {
+                            viewModel.deleteEvent(target)
+                            eventToDelete = null
+                        }
                     }
                 ) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)

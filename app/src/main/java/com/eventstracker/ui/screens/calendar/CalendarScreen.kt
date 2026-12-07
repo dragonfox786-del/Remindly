@@ -1,5 +1,6 @@
 package com.eventstracker.ui.screens.calendar
 
+import com.eventstracker.security.rememberSensitiveAction
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -84,6 +85,7 @@ fun CalendarScreen(
     val agendaFormatter = remember { DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault()) }
     val dayDescriptionFormatter = remember { DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.getDefault()) }
     val today by rememberToday()
+    val authorize = rememberSensitiveAction()
     var eventToDelete by remember { mutableStateOf<Event?>(null) }
     var wishesTargetEvent by remember { mutableStateOf<Event?>(null) }
 
@@ -102,8 +104,10 @@ fun CalendarScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.deleteEvent(target)
-                        eventToDelete = null
+                        authorize("Delete event") {
+                            viewModel.deleteEvent(target)
+                            eventToDelete = null
+                        }
                     }
                 ) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)

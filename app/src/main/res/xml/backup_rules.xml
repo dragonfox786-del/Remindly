@@ -6,4 +6,5 @@
     <exclude domain="file" path="backups" />
     <exclude domain="sharedpref" path="remindly_reminder_state.xml" />
     <exclude domain="sharedpref" path="remindly_countdown_prefs.xml" />
+    <exclude domain="sharedpref" path="remindly_app_lock.xml" />
 </full-backup-content>
