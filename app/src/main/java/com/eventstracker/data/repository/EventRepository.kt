@@ -8,6 +8,7 @@ import com.eventstracker.domain.model.CustomCategory
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.domain.util.TitleMatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
@@ -103,7 +104,15 @@ class EventRepository @Inject constructor(
     suspend fun findDuplicate(title: String, date: Long, category: EventCategory): Event? {
         // [date] is a floating event date; compare calendar dates decoded at UTC.
         val targetDate = EventDateUtils.toLocalDate(date)
-        val candidates = eventDao.findByNormalizedTitle(title).map { it.toDomain() }
+        val candidates = if (category == EventCategory.BIRTHDAY) {
+            // "Jane Doe" (Contacts) and "Jane Doe's birthday" (Birthdays calendar) are the same person.
+            val personKey = TitleMatcher.birthdayPersonKey(title)
+            eventDao.getAllEventsOnce()
+                .map { it.toDomain() }
+                .filter { it.category == EventCategory.BIRTHDAY && TitleMatcher.birthdayPersonKey(it.title) == personKey }
+        } else {
+            eventDao.findByNormalizedTitle(title).map { it.toDomain() }
+        }
         return candidates.firstOrNull { existing ->
             if (existing.category != category) {
                 false
