@@ -415,6 +415,9 @@ private fun EventCardExpandedContent(
 
     Spacer(modifier = Modifier.height(14.dp))
 
+    // With Call + SMS + Delete tiles the two text buttons get ~75dp each, too narrow for
+    // icon + "Wishes" (it wrapped to "Wishe/s"), so drop their icons in that case.
+    val crowded = event.contactPhone.isNotBlank()
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -428,13 +431,15 @@ private fun EventCardExpandedContent(
             shape = RoundedCornerShape(16.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
         ) {
-            Icon(
-                imageVector = Icons.Default.Edit,
-                contentDescription = null,
-                modifier = Modifier.size(17.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Edit", style = MaterialTheme.typography.labelLarge)
+            if (!crowded) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = null,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text("Edit", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
         }
 
         if (onSendWishesClick != null) {
@@ -446,13 +451,15 @@ private fun EventCardExpandedContent(
                 shape = RoundedCornerShape(16.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = null,
-                    modifier = Modifier.size(17.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Wishes", style = MaterialTheme.typography.labelLarge)
+                if (!crowded) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text("Wishes", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
             }
         }
 
