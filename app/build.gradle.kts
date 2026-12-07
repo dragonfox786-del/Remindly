@@ -38,7 +38,11 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            isMinifyEnabled = false
+            // Optimized build for daily use: R8 + resource shrinking make Compose much faster than
+            // the debuggable build. Signed with the same fixed key so it installs over debug builds.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -84,6 +88,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
     implementation("androidx.activity:activity-compose:1.8.2")
+    // Installs the Compose/library baseline profiles so code is AOT-compiled on install.
+    implementation("androidx.profileinstaller:profileinstaller:1.3.1")
 
     // Compose
     implementation("androidx.compose.ui:ui")
