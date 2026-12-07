@@ -353,4 +353,29 @@ object EventDateUtils {
             thisYearMillis
         }
     }
+
+    /**
+     * Base date to store for a contact birthday/anniversary. Unlike [nextBirthdayMillis] this preserves
+     * Feb 29: the birth year is used when known, otherwise the most recent leap year (<= current year).
+     * Recurrence math ([resolveDateInYear]) falls back to Feb 28 in non-leap years.
+     * For all other dates it returns [nextBirthdayMillis].
+     */
+    fun birthdayBaseMillis(
+        parsed: ParsedContactDate,
+        nowMillis: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Long {
+        if (parsed.month != 2 || parsed.day != 29) {
+            return nextBirthdayMillis(parsed, nowMillis, zoneId)
+        }
+        val year = parsed.year ?: mostRecentLeapYear(toLocalDate(nowMillis, zoneId).year)
+        val base = LocalDate.of(year, Month.FEBRUARY, 29)
+        return toLocalEventMillis(base, hour = 9, minute = 0, zoneId = zoneId)
+    }
+
+    fun mostRecentLeapYear(fromYear: Int): Int {
+        var y = fromYear
+        while (!Year.isLeap(y.toLong())) y--
+        return y
+    }
 }

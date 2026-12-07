@@ -118,10 +118,9 @@ fun SettingsScreen(
 
     var showThemeDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
-    var showImportDialog by remember { mutableStateOf(false) }
     var showUserNameDialog by remember { mutableStateOf(false) }
     var showAddCategoryDialog by remember { mutableStateOf(false) }
-    var importJson by remember { mutableStateOf("") }
+    var pendingEnableNotifications by rememberSaveable { mutableStateOf(false) }
     var notificationDeniedOnce by rememberSaveable { mutableStateOf(false) }
     var contactsDeniedOnce by rememberSaveable { mutableStateOf(false) }
     var calendarDeniedOnce by rememberSaveable { mutableStateOf(false) }
@@ -139,33 +138,17 @@ fun SettingsScreen(
         }
     }
 
-    LaunchedEffect(uiState.exportResult) {
-        uiState.exportResult?.let { message ->
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { message ->
+            snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(message)
-            viewModel.clearExportResult()
-        }
-    }
-
-    LaunchedEffect(uiState.importContactsResult) {
-        uiState.importContactsResult?.let { message ->
-            snackbarHostState.showSnackbar(message)
-            viewModel.clearImportContactsResult()
         }
     }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        uri?.let {
-            runCatching {
-                context.contentResolver.openInputStream(it)?.use { inputStream ->
-                    inputStream.bufferedReader().readText()
-                }
-            }.getOrNull()?.let { content ->
-                importJson = content
-                showImportDialog = true
-            }
-        }
+        uri?.let { viewModel.loadImportFile(it) }
     }
 
     val contactsPermissionLauncher = rememberLauncherForActivityResult(
@@ -222,8 +205,36 @@ fun SettingsScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         viewModel.refreshPermissions()
-        if (!isGranted) {
+        val shouldEnable = pendingEnableNotifications
+        pendingEnableNotifications = false
+        if (isGranted) {
+            notificationDeniedOnce = false
+            if (shouldEnable) viewModel.toggleNotifications(true)
+        } else {
             notificationDeniedOnce = true
+            if (shouldEnable) {
+                coroutineScope.launch {
+                    val result = snackbarHostState.showSnackbar(
+                        message = "Notification permission is required to enable reminders",
+                        actionLabel = "Settings"
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        context.startActivity(PermissionHelper.createAppSettingsIntent(context))
+                    }
+                }
+            }
+        }
+    }
+
+    fun requestNotificationsToggle(enable: Boolean) {
+        val permission = PermissionHelper.notificationPermission
+        if (!enable || permission == null || PermissionHelper.hasNotificationPermission(context)) {
+            viewModel.toggleNotifications(enable)
+        } else if (notificationDeniedOnce) {
+            context.startActivity(PermissionHelper.createAppSettingsIntent(context))
+        } else {
+            pendingEnableNotifications = true
+            notificationPermissionLauncher.launch(permission)
         }
     }
 
@@ -290,12 +301,9 @@ fun SettingsScreen(
         )
     }
 
-    if (showImportDialog) {
+    if (uiState.showImportDialog) {
         AlertDialog(
-            onDismissRequest = {
-                importJson = ""
-                showImportDialog = false
-            },
+            onDismissRequest = { viewModel.dismissImportDialog() },
             title = { Text("Import Backup") },
             text = {
                 Column {
@@ -311,7 +319,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Select JSON File")
                     }
-                    if (importJson.isNotBlank()) {
+                    if (uiState.importFileLoaded) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "File loaded - ready to import",
@@ -323,21 +331,14 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(
-                    onClick = {
-                        viewModel.importEvents(importJson)
-                        importJson = ""
-                        showImportDialog = false
-                    },
-                    enabled = importJson.isNotBlank()
+                    onClick = { viewModel.importLoadedFile() },
+                    enabled = uiState.importFileLoaded
                 ) {
                     Text("Import")
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
-                    importJson = ""
-                    showImportDialog = false
-                }) {
+                TextButton(onClick = { viewModel.dismissImportDialog() }) {
                     Text("Cancel")
                 }
             }
@@ -471,11 +472,11 @@ fun SettingsScreen(
                     icon = Icons.Default.Notifications,
                     title = "Notifications",
                     subtitle = if (uiState.notificationsEnabled) "Enabled" else "Disabled",
-                    onClick = { viewModel.toggleNotifications(!uiState.notificationsEnabled) },
+                    onClick = { requestNotificationsToggle(!uiState.notificationsEnabled) },
                     trailing = {
                         Switch(
                             checked = uiState.notificationsEnabled,
-                            onCheckedChange = { viewModel.toggleNotifications(it) }
+                            onCheckedChange = { requestNotificationsToggle(it) }
                         )
                     }
                 )
@@ -646,7 +647,7 @@ fun SettingsScreen(
                     icon = Icons.Default.Download,
                     title = "Import Backup",
                     subtitle = "Restore events, categories & settings from JSON",
-                    onClick = { showImportDialog = true }
+                    onClick = { viewModel.showImportDialog() }
                 )
                 SettingsItem(
                     icon = Icons.Default.Sync,

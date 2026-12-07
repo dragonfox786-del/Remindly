@@ -23,7 +23,13 @@ private val DarkColorScheme = darkColorScheme(
     onPrimary = OnPrimaryDark,
     secondary = SecondaryDark,
     surface = SurfaceDark,
-    background = BackgroundDark
+    onSurface = OnSurfaceDark,
+    surfaceVariant = SurfaceVariantDark,
+    onSurfaceVariant = OnSurfaceVariantDark,
+    primaryContainer = PrimaryContainerDark,
+    onPrimaryContainer = OnPrimaryContainerDark,
+    background = BackgroundDark,
+    onBackground = OnSurfaceDark
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -31,7 +37,13 @@ private val LightColorScheme = lightColorScheme(
     onPrimary = OnPrimaryLight,
     secondary = SecondaryLight,
     surface = SurfaceLight,
-    background = BackgroundLight
+    onSurface = OnSurfaceLight,
+    surfaceVariant = SurfaceVariantLight,
+    onSurfaceVariant = OnSurfaceVariantLight,
+    primaryContainer = PrimaryContainerLight,
+    onPrimaryContainer = OnPrimaryContainerLight,
+    background = BackgroundLight,
+    onBackground = OnSurfaceLight
 )
 
 @Composable

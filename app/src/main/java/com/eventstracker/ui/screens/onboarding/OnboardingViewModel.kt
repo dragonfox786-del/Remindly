@@ -185,8 +185,11 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
+    private var completionStarted = false
+
     fun completeOnboarding(onCompleted: () -> Unit = {}) {
-        if (_uiState.value.isCompleting) return
+        if (completionStarted || _uiState.value.isCompleting) return
+        completionStarted = true
         _uiState.update { it.copy(isCompleting = true) }
         viewModelScope.launch {
             try {
@@ -195,9 +198,12 @@ class OnboardingViewModel @Inject constructor(
                     settingsDataStore.setUserName(trimmedName)
                 }
                 settingsDataStore.setHasCompletedOnboarding(true)
-            } finally {
+            } catch (e: Exception) {
+                completionStarted = false
                 _uiState.update { it.copy(isCompleting = false) }
+                return@launch
             }
+            // Keep isCompleting true so the UI stays locked; onCompleted fires exactly once.
             onCompleted()
         }
     }

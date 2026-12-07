@@ -12,7 +12,9 @@ import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
 import com.eventstracker.domain.model.RepeatRule
+import com.eventstracker.domain.util.BackupValidation
 import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.notifications.CountdownNotificationManager
 import com.eventstracker.notifications.ReminderScheduler
 import com.eventstracker.widgets.EventWidget
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -34,8 +36,12 @@ class BackupManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val eventRepository: EventRepository,
     private val reminderScheduler: ReminderScheduler,
-    private val settingsDataStore: SettingsDataStore
+    private val settingsDataStore: SettingsDataStore,
+    private val countdownNotificationManager: CountdownNotificationManager
 ) {
+
+    /** Result of a restore: [imported] new events, [skipped] invalid events ignored, [duplicates] already present. */
+    data class ImportSummary(val imported: Int, val skipped: Int, val duplicates: Int)
 
     companion object {
         private const val BACKUP_VERSION = 2
@@ -163,7 +169,11 @@ class BackupManager @Inject constructor(
         }
     }
 
-    suspend fun importEventsFromJson(jsonString: String): Result<Int> = withContext(Dispatchers.IO) {
+    suspend fun importEventsFromJson(jsonString: String): Result<Int> =
+        importEventsFromJsonDetailed(jsonString).map { it.imported }
+
+    /** Like [importEventsFromJson] but also reports how many invalid events were skipped. */
+    suspend fun importEventsFromJsonDetailed(jsonString: String): Result<ImportSummary> = withContext(Dispatchers.IO) {
         runCatching {
             val trimmed = jsonString.trim()
             var rootObject: JSONObject? = null
@@ -183,67 +193,18 @@ class BackupManager @Inject constructor(
             val parsedEvents = ArrayList<Event>(jsonArray.length())
             val importTime = System.currentTimeMillis()
 
+            var skipped = 0
             for (i in 0 until jsonArray.length()) {
-                val obj = jsonArray.getJSONObject(i)
-
-                val title = obj.safeString("title").trim()
-                if (title.isBlank()) {
-                    throw IllegalArgumentException("Event at index $i has a blank or missing title")
-                }
-
-                if (!obj.has("date") || obj.isNull("date")) {
-                    throw IllegalArgumentException("Event at index $i is missing 'date'")
-                }
-                val date = obj.getLong("date")
-                if (date < 0L) {
-                    throw IllegalArgumentException("Event at index $i has a negative date")
-                }
-
-                val category = EventCategory.fromString(obj.safeString("category", "OTHER"))
-                val notes = obj.safeString("notes", "")
-                val isFavorite = if (obj.has("isFavorite") && !obj.isNull("isFavorite")) {
-                    obj.getBoolean("isFavorite")
+                val event = runCatching { parseEvent(jsonArray.getJSONObject(i), importTime) }.getOrNull()
+                if (event == null) {
+                    skipped++
                 } else {
-                    false
+                    parsedEvents.add(event)
                 }
-                val reminderType = ReminderType.fromString(obj.safeString("reminderType", "DEFAULT"))
-                val icon = obj.safeString("icon", "")
-                val color = obj.safeString("color", "")
-                val source = obj.safeString("source", "imported").ifBlank { "imported" }
-                val createdAt = if (obj.has("createdAt") && !obj.isNull("createdAt")) {
-                    obj.getLong("createdAt").takeIf { it >= 0L } ?: importTime
-                } else {
-                    importTime
-                }
-                val rawRepeatRule = obj.safeString("repeatRule", "").trim()
-                val repeatRule = RepeatRule.entries.find {
-                    it.name.equals(rawRepeatRule, ignoreCase = true)
-                } ?: RepeatRule.defaultFor(category)
-                val customCategoryName = obj.safeString("customCategoryName", "")
-                val contactPhone = obj.safeString("contactPhone", "")
-
-                parsedEvents.add(
-                    Event(
-                        title = title,
-                        category = category,
-                        date = date,
-                        notes = notes,
-                        isFavorite = isFavorite,
-                        reminderType = reminderType,
-                        icon = icon,
-                        color = color,
-                        source = source,
-                        createdAt = createdAt,
-                        repeatRule = repeatRule,
-                        customCategoryName = customCategoryName,
-                        contactPhone = contactPhone
-                    )
-                )
             }
 
-            rootObject?.let { root ->
-                restoreCustomCategoriesIfPresent(root)
-                restoreSettingsIfPresent(root)
+            if (parsedEvents.isEmpty() && skipped > 0) {
+                throw IllegalArgumentException("No valid events found in backup ($skipped skipped)")
             }
 
             val zoneId = ZoneId.systemDefault()
@@ -275,18 +236,67 @@ class BackupManager @Inject constructor(
                 }
             }
 
-            if (newEvents.isEmpty()) {
-                return@runCatching 0
+            if (newEvents.isNotEmpty()) {
+                eventRepository.insertEvents(newEvents)
             }
 
-            val insertedIds = eventRepository.insertEvents(newEvents)
-            val insertedEvents = newEvents.zip(insertedIds) { event, id -> event.copy(id = id) }
+            // Categories and settings are applied only after the events parsed and were stored, so a
+            // failed restore leaves them untouched.
+            rootObject?.let { root ->
+                restoreCustomCategoriesIfPresent(root)
+                restoreSettingsIfPresent(root)
+            }
 
-            reminderScheduler.rescheduleAll(insertedEvents)
-            EventWidget.updateAllWidgets(context)
+            // Settings (e.g. notifications) may have changed, so reschedule everything (idempotent).
+            // Best-effort side effects: the data is already stored, so don't fail the import over them.
+            runCatching { reminderScheduler.rescheduleAllEvents() }
+            runCatching { countdownNotificationManager.refreshCountdowns() }
+            runCatching { EventWidget.updateAllWidgets(context) }
 
-            insertedEvents.size
+            ImportSummary(
+                imported = newEvents.size,
+                skipped = skipped,
+                duplicates = parsedEvents.size - newEvents.size
+            )
         }
+    }
+
+    private fun parseEvent(obj: JSONObject, importTime: Long): Event {
+        val title = obj.safeString("title").trim()
+        require(title.isNotBlank()) { "blank or missing title" }
+
+        require(obj.has("date") && !obj.isNull("date")) { "missing 'date'" }
+        val date = obj.getLong("date")
+        // Negative values are valid (pre-1970 dates); only reject values outside the supported range.
+        require(BackupValidation.isValidEventDate(date)) { "date out of range" }
+
+        val category = EventCategory.fromString(obj.safeString("category", "OTHER"))
+        val isFavorite = obj.safeBoolean("isFavorite", false)
+        val createdAt = if (obj.has("createdAt") && !obj.isNull("createdAt")) {
+            runCatching { obj.getLong("createdAt") }.getOrNull()?.takeIf { it >= 0L } ?: importTime
+        } else {
+            importTime
+        }
+        val rawRepeatRule = obj.safeString("repeatRule", "").trim()
+        val repeatRule = RepeatRule.entries.find {
+            it.name.equals(rawRepeatRule, ignoreCase = true)
+        } ?: RepeatRule.defaultFor(category)
+
+        return Event(
+            title = title,
+            category = category,
+            date = date,
+            notes = obj.safeString("notes", ""),
+            isFavorite = isFavorite,
+            reminderType = ReminderType.fromString(obj.safeString("reminderType", "DEFAULT")),
+            icon = obj.safeString("icon", ""),
+            color = obj.safeString("color", ""),
+            source = obj.safeString("source", "imported").ifBlank { "imported" },
+            createdAt = createdAt,
+            repeatRule = repeatRule,
+            customCategoryName = obj.safeString("customCategoryName", ""),
+            contactPhone = obj.safeString("contactPhone", "")
+        )
     }
 
     private suspend fun restoreCustomCategoriesIfPresent(root: JSONObject) {
@@ -320,37 +330,43 @@ class BackupManager @Inject constructor(
         if (!root.has("settings") || root.isNull("settings")) return
         val settingsObj = root.optJSONObject("settings") ?: return
 
+        // Every value is validated; invalid or missing values leave the current setting untouched.
         if (settingsObj.has("userName") && !settingsObj.isNull("userName")) {
-            settingsDataStore.setUserName(settingsObj.safeString("userName"))
+            settingsDataStore.setUserName(BackupValidation.normalizeUserName(settingsObj.safeString("userName")))
         }
-        val theme = settingsObj.safeString("theme").trim()
-        if (theme.isNotBlank()) {
-            settingsDataStore.setTheme(theme)
+        BackupValidation.normalizeTheme(settingsObj.safeString("theme"))?.let {
+            settingsDataStore.setTheme(it)
         }
-        if (settingsObj.has("notificationsEnabled") && !settingsObj.isNull("notificationsEnabled")) {
-            settingsDataStore.setNotificationsEnabled(settingsObj.getBoolean("notificationsEnabled"))
+        settingsObj.safeBooleanOrNull("notificationsEnabled")?.let {
+            settingsDataStore.setNotificationsEnabled(it)
         }
         if (settingsObj.has("defaultReminderHours") && !settingsObj.isNull("defaultReminderHours")) {
-            val hours = settingsObj.getInt("defaultReminderHours")
-            if (hours > 0) {
-                settingsDataStore.setDefaultReminderHours(hours)
+            val hours = runCatching { settingsObj.getInt("defaultReminderHours") }.getOrNull()
+            hours?.let { BackupValidation.normalizeReminderHours(it) }?.let {
+                settingsDataStore.setDefaultReminderHours(it)
             }
         }
-        if (settingsObj.has("countdownNotificationsEnabled") && !settingsObj.isNull("countdownNotificationsEnabled")) {
-            settingsDataStore.setCountdownNotificationsEnabled(
-                settingsObj.getBoolean("countdownNotificationsEnabled")
-            )
+        settingsObj.safeBooleanOrNull("countdownNotificationsEnabled")?.let {
+            settingsDataStore.setCountdownNotificationsEnabled(it)
         }
-        if (settingsObj.has("autoBackupEnabled") && !settingsObj.isNull("autoBackupEnabled")) {
-            settingsDataStore.setAutoBackupEnabled(settingsObj.getBoolean("autoBackupEnabled"))
+        settingsObj.safeBooleanOrNull("autoBackupEnabled")?.let {
+            settingsDataStore.setAutoBackupEnabled(it)
         }
-        if (settingsObj.has("widgetShowFavoritesFirst") && !settingsObj.isNull("widgetShowFavoritesFirst")) {
-            settingsDataStore.setWidgetShowFavoritesFirst(settingsObj.getBoolean("widgetShowFavoritesFirst"))
+        settingsObj.safeBooleanOrNull("widgetShowFavoritesFirst")?.let {
+            settingsDataStore.setWidgetShowFavoritesFirst(it)
         }
-        if (settingsObj.has("calendarMondayFirst") && !settingsObj.isNull("calendarMondayFirst")) {
-            settingsDataStore.setCalendarMondayFirst(settingsObj.getBoolean("calendarMondayFirst"))
+        settingsObj.safeBooleanOrNull("calendarMondayFirst")?.let {
+            settingsDataStore.setCalendarMondayFirst(it)
         }
     }
+
+    private fun JSONObject.safeBooleanOrNull(key: String): Boolean? {
+        if (!has(key) || isNull(key)) return null
+        return runCatching { getBoolean(key) }.getOrNull()
+    }
+
+    private fun JSONObject.safeBoolean(key: String, default: Boolean): Boolean =
+        safeBooleanOrNull(key) ?: default
 
     private fun JSONObject.safeString(key: String, default: String = ""): String {
         return if (!has(key) || isNull(key)) default else optString(key, default)

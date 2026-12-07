@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.eventstracker.notifications.RemindlyWorkers
+import com.eventstracker.notifications.RescheduleRemindersWorker
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -25,6 +26,8 @@ class RemindlyApp : Application(), Configuration.Provider {
         super.onCreate()
         createNotificationChannels()
         RemindlyWorkers.scheduleAll(this)
+        // Re-arm alarms on every app start (idempotent) in case the system dropped them.
+        RescheduleRemindersWorker.enqueue(this)
     }
 
     private fun createNotificationChannels() {

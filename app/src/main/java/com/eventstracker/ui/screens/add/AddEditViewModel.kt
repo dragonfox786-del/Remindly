@@ -67,6 +67,7 @@ class AddEditViewModel @Inject constructor(
     private var isInitialized: Boolean = false
     private var repeatRuleTouched: Boolean = false
     private var categoriesJob: Job? = null
+    private var baseline: AddEditUiState? = null
 
     init {
         observeCustomCategories()
@@ -112,6 +113,7 @@ class AddEditViewModel @Inject constructor(
                         isLoading = false
                     )
                 }
+                baseline = _uiState.value
             }
             return
         }
@@ -147,10 +149,26 @@ class AddEditViewModel @Inject constructor(
                         isLoading = false
                     )
                 }
+                baseline = _uiState.value
             } else {
                 _uiState.update { it.copy(isLoading = false, error = "Event not found") }
             }
         }
+    }
+
+    fun hasUnsavedChanges(): Boolean {
+        val base = baseline ?: return false
+        val s = _uiState.value
+        return s.title != base.title || s.category != base.category || s.date != base.date ||
+            s.notes != base.notes || s.isFavorite != base.isFavorite ||
+            s.reminderType != base.reminderType || s.repeatRule != base.repeatRule ||
+            s.icon != base.icon || s.color != base.color ||
+            s.customCategoryName != base.customCategoryName ||
+            s.contactPhone != base.contactPhone
+    }
+
+    fun clearError() {
+        _uiState.update { it.copy(error = null) }
     }
 
     fun updateTitle(title: String) {
@@ -164,9 +182,18 @@ class AddEditViewModel @Inject constructor(
             } else {
                 state.repeatRule
             }
+            // Only clear icon/color that came from a previously selected custom category.
+            val previousCustom = state.customCategories.firstOrNull {
+                state.customCategoryName.isNotBlank() &&
+                    it.name.equals(state.customCategoryName, ignoreCase = true)
+            }
+            val nextIcon = if (previousCustom != null && state.icon == previousCustom.icon) "" else state.icon
+            val nextColor = if (previousCustom != null && state.color.equals(previousCustom.colorHex, ignoreCase = true)) "" else state.color
             state.copy(
                 category = category,
                 customCategoryName = "",
+                icon = nextIcon,
+                color = nextColor,
                 repeatRule = nextRepeatRule
             )
         }
@@ -195,6 +222,11 @@ class AddEditViewModel @Inject constructor(
         val resolvedIcon = icon.trim().ifBlank { EventCategory.OTHER.emoji }
         val resolvedColor = colorHex.trim()
         viewModelScope.launch {
+            val existingNames = eventRepository.getCustomCategoriesOnce()
+            if (existingNames.any { it.name.trim().equals(trimmedName, ignoreCase = true) }) {
+                _uiState.update { it.copy(error = "A category named \"$trimmedName\" already exists") }
+                return@launch
+            }
             val category = CustomCategory(
                 name = trimmedName,
                 icon = resolvedIcon,
@@ -231,7 +263,8 @@ class AddEditViewModel @Inject constructor(
             state.copy(
                 hour = safeHour,
                 minute = safeMinute,
-                date = updatedMillis
+                date = updatedMillis,
+                error = null
             )
         }
     }
@@ -240,7 +273,7 @@ class AddEditViewModel @Inject constructor(
         _uiState.update { state ->
             val localDate = EventDateUtils.toLocalDate(dateMillis)
             val updatedMillis = EventDateUtils.toLocalEventMillis(localDate, state.hour, state.minute)
-            state.copy(date = updatedMillis)
+            state.copy(date = updatedMillis, error = null)
         }
     }
 
@@ -258,6 +291,7 @@ class AddEditViewModel @Inject constructor(
 
     fun saveEvent() {
         val state = _uiState.value
+        if (state.isSaving) return
 
         if (state.title.isBlank()) {
             _uiState.update { it.copy(error = "Event name is required") }
@@ -266,6 +300,14 @@ class AddEditViewModel @Inject constructor(
 
         if (editingEventId != null && loadedEvent == null) {
             _uiState.update { it.copy(error = "Event not found") }
+            return
+        }
+
+        if (state.repeatRule == RepeatRule.NONE &&
+            state.date < System.currentTimeMillis() &&
+            state.date != loadedEvent?.date
+        ) {
+            _uiState.update { it.copy(error = "This one-time event is in the past") }
             return
         }
 
@@ -328,7 +370,8 @@ class AddEditViewModel @Inject constructor(
         editingEventId?.let { id ->
             viewModelScope.launch {
                 try {
-                    reminderScheduler.cancelReminder(id)
+                    reminderScheduler.cancelAllForEvent(id)
+                    countdownNotificationManager.cancelCountdownForEvent(id)
                     eventRepository.deleteEventById(id)
                     countdownNotificationManager.refreshCountdowns()
                     EventWidget.updateAllWidgets(context)

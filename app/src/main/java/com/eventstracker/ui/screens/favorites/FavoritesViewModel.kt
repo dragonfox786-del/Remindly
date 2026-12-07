@@ -60,7 +60,8 @@ class FavoritesViewModel @Inject constructor(
 
     fun toggleFavorite(event: Event) {
         viewModelScope.launch {
-            eventRepository.updateEvent(event.copy(isFavorite = !event.isFavorite))
+            val latest = eventRepository.getEventById(event.id) ?: return@launch
+            eventRepository.updateEvent(latest.copy(isFavorite = !latest.isFavorite))
             countdownNotificationManager.refreshCountdowns()
             EventWidget.updateAllWidgets(context)
         }
@@ -68,7 +69,7 @@ class FavoritesViewModel @Inject constructor(
 
     fun deleteEvent(event: Event) {
         viewModelScope.launch {
-            reminderScheduler.cancelReminder(event.id)
+            reminderScheduler.cancelAllForEvent(event.id)
             countdownNotificationManager.cancelCountdownForEvent(event.id)
             eventRepository.deleteEvent(event)
             countdownNotificationManager.refreshCountdowns()

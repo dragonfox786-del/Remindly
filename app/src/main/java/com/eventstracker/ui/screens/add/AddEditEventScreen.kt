@@ -68,6 +68,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -99,6 +101,11 @@ fun AddEditEventScreen(
     val context = LocalContext.current
 
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    val requestBack: () -> Unit = {
+        if (viewModel.hasUnsavedChanges()) showDiscardDialog = true else onNavigateBack()
+    }
+    BackHandler(enabled = !uiState.isSaving, onBack = requestBack)
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var showCreateCategoryDialog by remember { mutableStateOf(false) }
@@ -117,6 +124,29 @@ fun AddEditEventScreen(
         if (uiState.isSaved) {
             onNavigateBack()
         }
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = { Text("Discard changes?") },
+            text = { Text("You have unsaved changes that will be lost.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardDialog = false
+                        onNavigateBack()
+                    }
+                ) {
+                    Text("Discard", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardDialog = false }) {
+                    Text("Keep editing")
+                }
+            }
+        )
     }
 
     if (showDeleteDialog) {
@@ -228,7 +258,7 @@ fun AddEditEventScreen(
             TopAppBar(
                 title = { Text(if (uiState.isEditing) "Edit Event" else "Add Event") },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    IconButton(onClick = requestBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -534,7 +564,7 @@ fun AddEditEventScreen(
                                     Icon(
                                         imageVector = Icons.Default.Check,
                                         contentDescription = "Selected $colorName",
-                                        tint = Color.White,
+                                        tint = if (swatchColor.luminance() > 0.5f) Color.Black else Color.White,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -754,7 +784,7 @@ private fun CreateCustomCategoryDialog(
                                 Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = "Selected $colorName",
-                                    tint = Color.White,
+                                    tint = if (swatchColor.luminance() > 0.5f) Color.Black else Color.White,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }

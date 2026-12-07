@@ -52,11 +52,9 @@ fun RemindlyNavHost(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    val startDestination = if (initialEventId != null || initialWishesEventId != null) {
-        Screen.Main.route
-    } else {
-        Screen.Splash.route
-    }
+    // Always start at Splash so the onboarding check runs; pending deep links (below) are
+    // forwarded once the user reaches a non-Splash/Onboarding destination.
+    val startDestination = Screen.Splash.route
 
     fun navigateToTopLevel(route: String) {
         navController.navigate(route) {

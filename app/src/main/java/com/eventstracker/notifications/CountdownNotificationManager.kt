@@ -128,7 +128,7 @@ class CountdownNotificationManager @Inject constructor(
     }
 
     fun cancelCountdownForEvent(eventId: Long) {
-        notificationManager.cancel(notificationIdFor(eventId))
+        notificationManager.cancel(ReminderScheduler.NOTIFICATION_TAG_COUNTDOWN, notificationIdFor(eventId))
     }
 
     private fun resolveActiveCountdownOccurrenceMillis(
@@ -165,6 +165,7 @@ class CountdownNotificationManager @Inject constructor(
         }
 
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            data = NotificationIntents.uri(event.id, NotificationIntents.KIND_COUNTDOWN, NotificationIntents.ACTION_OPEN)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_OPEN_EVENT_ID, event.id)
         }
@@ -176,6 +177,7 @@ class CountdownNotificationManager @Inject constructor(
         )
 
         val wishesIntent = Intent(context, MainActivity::class.java).apply {
+            data = NotificationIntents.uri(event.id, NotificationIntents.KIND_COUNTDOWN, NotificationIntents.ACTION_WISHES)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(EXTRA_OPEN_WISHES_EVENT_ID, event.id)
         }
@@ -188,8 +190,10 @@ class CountdownNotificationManager @Inject constructor(
 
         val snoozeIntent = Intent(context, NotificationActionReceiver::class.java).apply {
             action = NotificationActionReceiver.ACTION_SNOOZE
+            data = NotificationIntents.uri(event.id, NotificationIntents.KIND_COUNTDOWN, NotificationIntents.ACTION_SNOOZE)
             putExtra(NotificationActionReceiver.EXTRA_EVENT_ID, event.id)
             putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_TAG, ReminderScheduler.NOTIFICATION_TAG_COUNTDOWN)
         }
         val snoozePendingIntent = PendingIntent.getBroadcast(
             context,
@@ -200,8 +204,10 @@ class CountdownNotificationManager @Inject constructor(
 
         val dismissIntent = Intent(context, NotificationActionReceiver::class.java).apply {
             action = NotificationActionReceiver.ACTION_DISMISS
+            data = NotificationIntents.uri(event.id, NotificationIntents.KIND_COUNTDOWN, NotificationIntents.ACTION_DISMISS)
             putExtra(NotificationActionReceiver.EXTRA_EVENT_ID, event.id)
             putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_TAG, ReminderScheduler.NOTIFICATION_TAG_COUNTDOWN)
             putExtra(NotificationActionReceiver.EXTRA_OCCURRENCE_MILLIS, targetOccurrenceMillis)
         }
         val dismissPendingIntent = PendingIntent.getBroadcast(
@@ -229,7 +235,7 @@ class CountdownNotificationManager @Inject constructor(
             .addAction(R.drawable.ic_notification, "Open App", openAppPendingIntent)
             .build()
 
-        notificationManager.notify(notificationId, notification)
+        notificationManager.notify(ReminderScheduler.NOTIFICATION_TAG_COUNTDOWN, notificationId, notification)
     }
 
     private fun cancelAllCountdownNotifications(events: List<Event>) {
@@ -241,38 +247,40 @@ class CountdownNotificationManager @Inject constructor(
         events: List<Event>
     ) {
         val manager = notificationManager
+        // Only touch countdown notifications (tagged); reminder notifications use a different tag.
         runCatching {
             manager.activeNotifications
-                ?.filter { it.id >= COUNTDOWN_NOTIFICATION_ID_OFFSET && it.id !in activeIds }
-                ?.forEach { manager.cancel(it.id) }
+                ?.filter {
+                    it.tag == ReminderScheduler.NOTIFICATION_TAG_COUNTDOWN && it.id !in activeIds
+                }
+                ?.forEach { manager.cancel(it.tag, it.id) }
         }
         events.forEach { event ->
             val id = notificationIdFor(event.id)
             if (id !in activeIds) {
-                manager.cancel(id)
+                manager.cancel(ReminderScheduler.NOTIFICATION_TAG_COUNTDOWN, id)
             }
         }
     }
-
-    private fun dismissedKey(eventId: Long): String = "dismissed_occ_$eventId"
-    private fun snoozedKey(eventId: Long): String = "snoozed_until_$eventId"
 
     private fun requestCodeFor(eventId: Long, offset: Int): Int =
         (eventId.hashCode() * 31) + offset
 
     companion object {
-        const val COUNTDOWN_NOTIFICATION_ID_OFFSET = 10_000
         const val EXTRA_OPEN_WISHES_EVENT_ID = "open_wishes_event_id"
 
-        private const val PREFS_NAME = "remindly_countdown_prefs"
+        const val PREFS_NAME = "remindly_countdown_prefs"
         private const val TWENTY_FOUR_HOURS_MILLIS = 24 * 3_600_000L
         private const val REQUEST_OFFSET_OPEN = 200
         private const val REQUEST_OFFSET_WISHES = 201
         private const val REQUEST_OFFSET_SNOOZE = 202
         private const val REQUEST_OFFSET_DISMISS = 203
 
-        fun notificationIdFor(eventId: Long): Int =
-            COUNTDOWN_NOTIFICATION_ID_OFFSET + eventId.toInt()
+        fun dismissedKey(eventId: Long): String = "dismissed_occ_$eventId"
+        fun snoozedKey(eventId: Long): String = "snoozed_until_$eventId"
+
+        /** Notification id; combine with [ReminderScheduler.NOTIFICATION_TAG_COUNTDOWN] to address it. */
+        fun notificationIdFor(eventId: Long): Int = eventId.toInt()
     }
 }
 
@@ -296,14 +304,16 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, -1)
         val occurrenceMillisExtra = intent.getLongExtra(EXTRA_OCCURRENCE_MILLIS, -1L)
 
+        val notificationTag = intent.getStringExtra(EXTRA_NOTIFICATION_TAG)
+
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        if (notificationId > 0) {
-            notificationManager.cancel(notificationId)
+        if (notificationId > 0 && notificationTag != null) {
+            notificationManager.cancel(notificationTag, notificationId)
         } else {
-            notificationManager.cancel(eventId.toInt())
-            notificationManager.cancel(CountdownNotificationManager.notificationIdFor(eventId))
+            notificationManager.cancel(ReminderScheduler.NOTIFICATION_TAG_REMINDER, eventId.toInt())
+            notificationManager.cancel(ReminderScheduler.NOTIFICATION_TAG_COUNTDOWN, eventId.toInt())
         }
 
         val pendingResult = goAsync()
@@ -315,7 +325,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         if (event != null) {
                             reminderScheduler.scheduleSnooze(event)
                         }
-                        if (notificationId == CountdownNotificationManager.notificationIdFor(eventId)) {
+                        if (notificationTag == ReminderScheduler.NOTIFICATION_TAG_COUNTDOWN) {
                             countdownNotificationManager.markSnoozed(
                                 eventId = eventId,
                                 snoozeUntilMillis = System.currentTimeMillis() + DEFAULT_SNOOZE_MILLIS
@@ -345,6 +355,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
         const val ACTION_DISMISS = "com.eventstracker.ACTION_DISMISS"
         const val EXTRA_EVENT_ID = "event_id"
         const val EXTRA_NOTIFICATION_ID = "notification_id"
+        const val EXTRA_NOTIFICATION_TAG = "notification_tag"
         const val EXTRA_OCCURRENCE_MILLIS = "occurrence_millis"
 
         private const val DEFAULT_SNOOZE_MILLIS = 3_600_000L

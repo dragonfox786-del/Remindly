@@ -10,12 +10,15 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.eventstracker.data.backup.BackupManager
 import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.widgets.EventWidget
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.first
+import java.time.Duration
+import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
 @HiltWorker
@@ -51,6 +54,36 @@ class CountdownRefreshWorker @AssistedInject constructor(
     }
 }
 
+/**
+ * Refreshes widgets and countdown notifications right after local midnight, then schedules itself for the
+ * following midnight (alternating between two unique work names so it never replaces itself while running).
+ */
+@HiltWorker
+class MidnightRefreshWorker @AssistedInject constructor(
+    @Assisted private val context: Context,
+    @Assisted workerParams: WorkerParameters,
+    private val countdownNotificationManager: CountdownNotificationManager
+) : CoroutineWorker(context, workerParams) {
+
+    override suspend fun doWork(): Result {
+        val current = inputData.getString(RemindlyWorkers.KEY_SLOT) ?: RemindlyWorkers.MIDNIGHT_WORK_A
+        val next = if (current == RemindlyWorkers.MIDNIGHT_WORK_A) {
+            RemindlyWorkers.MIDNIGHT_WORK_B
+        } else {
+            RemindlyWorkers.MIDNIGHT_WORK_A
+        }
+        return try {
+            EventWidget.updateAllWidgets(context)
+            countdownNotificationManager.refreshCountdowns()
+            RemindlyWorkers.enqueueMidnightRefresh(context, next, ExistingWorkPolicy.REPLACE)
+            Result.success()
+        } catch (_: Exception) {
+            RemindlyWorkers.enqueueMidnightRefresh(context, next, ExistingWorkPolicy.REPLACE)
+            Result.success()
+        }
+    }
+}
+
 @HiltWorker
 class BackupSyncWorker @AssistedInject constructor(
     @Assisted private val context: Context,
@@ -79,8 +112,28 @@ object RemindlyWorkers {
     private const val IMMEDIATE_WIDGET_REFRESH_WORK_NAME = "remindly_immediate_widget_refresh"
     private const val IMMEDIATE_COUNTDOWN_REFRESH_WORK_NAME = "remindly_immediate_countdown_refresh"
 
+    internal const val KEY_SLOT = "slot"
+    internal const val MIDNIGHT_WORK_A = "remindly_midnight_refresh_a"
+    internal const val MIDNIGHT_WORK_B = "remindly_midnight_refresh_b"
+
+    fun millisUntilNextMidnight(now: ZonedDateTime = ZonedDateTime.now()): Long {
+        val next = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+        return Duration.between(now, next).toMillis() + 5_000L
+    }
+
+    internal fun enqueueMidnightRefresh(context: Context, slot: String, policy: ExistingWorkPolicy) {
+        val request = OneTimeWorkRequestBuilder<MidnightRefreshWorker>()
+            .setInitialDelay(millisUntilNextMidnight(), TimeUnit.MILLISECONDS)
+            .setInputData(workDataOf(KEY_SLOT to slot))
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(slot, policy, request)
+    }
+
     fun scheduleAll(context: Context) {
         val workManager = WorkManager.getInstance(context)
+
+        // Date-change refresh. KEEP leaves an already queued job in place; the worker re-arms itself.
+        enqueueMidnightRefresh(context, MIDNIGHT_WORK_A, ExistingWorkPolicy.KEEP)
 
         val widgetRefreshRequest = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(
             6, TimeUnit.HOURS

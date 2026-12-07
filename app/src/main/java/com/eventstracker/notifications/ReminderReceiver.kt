@@ -50,6 +50,9 @@ class ReminderReceiver : BroadcastReceiver() {
     @Inject
     lateinit var settingsDataStore: SettingsDataStore
 
+    @Inject
+    lateinit var stateStore: ReminderStateStore
+
     override fun onReceive(context: Context, intent: Intent) {
         val eventId = intent.getLongExtra(ReminderScheduler.EXTRA_EVENT_ID, -1L)
         if (eventId <= 0L) return
@@ -65,6 +68,12 @@ class ReminderReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 val event = eventRepository.getEventById(eventId)
+                if (isSnooze) {
+                    stateStore.clearSnooze(eventId)
+                } else {
+                    // Record delivery before rescheduling so the scheduler does not re-arm this occurrence.
+                    stateStore.markNotified(eventId, occurrenceMillis)
+                }
                 val category = event?.category ?: EventCategory.fromString(fallbackCategoryName)
                 val title = event?.title ?: fallbackTitle
                 val icon = event?.effectiveIcon()
@@ -125,6 +134,7 @@ class ReminderReceiver : BroadcastReceiver() {
         }
 
         val contentIntent = Intent(context, MainActivity::class.java).apply {
+            data = NotificationIntents.uri(eventId, NotificationIntents.KIND_REMINDER, NotificationIntents.ACTION_OPEN)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_OPEN_EVENT_ID, eventId)
         }
@@ -136,6 +146,7 @@ class ReminderReceiver : BroadcastReceiver() {
         )
 
         val wishesIntent = Intent(context, MainActivity::class.java).apply {
+            data = NotificationIntents.uri(eventId, NotificationIntents.KIND_REMINDER, NotificationIntents.ACTION_WISHES)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(CountdownNotificationManager.EXTRA_OPEN_WISHES_EVENT_ID, eventId)
         }
@@ -148,8 +159,10 @@ class ReminderReceiver : BroadcastReceiver() {
 
         val snoozeIntent = Intent(context, NotificationActionReceiver::class.java).apply {
             action = NotificationActionReceiver.ACTION_SNOOZE
+            data = NotificationIntents.uri(eventId, NotificationIntents.KIND_REMINDER, NotificationIntents.ACTION_SNOOZE)
             putExtra(NotificationActionReceiver.EXTRA_EVENT_ID, eventId)
             putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_TAG, ReminderScheduler.NOTIFICATION_TAG_REMINDER)
         }
         val snoozePendingIntent = PendingIntent.getBroadcast(
             context,
@@ -160,8 +173,10 @@ class ReminderReceiver : BroadcastReceiver() {
 
         val dismissIntent = Intent(context, NotificationActionReceiver::class.java).apply {
             action = NotificationActionReceiver.ACTION_DISMISS
+            data = NotificationIntents.uri(eventId, NotificationIntents.KIND_REMINDER, NotificationIntents.ACTION_DISMISS)
             putExtra(NotificationActionReceiver.EXTRA_EVENT_ID, eventId)
             putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_TAG, ReminderScheduler.NOTIFICATION_TAG_REMINDER)
             if (resolvedOccurrenceMillis > 0L) {
                 putExtra(NotificationActionReceiver.EXTRA_OCCURRENCE_MILLIS, resolvedOccurrenceMillis)
             }
@@ -202,7 +217,7 @@ class ReminderReceiver : BroadcastReceiver() {
 
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(notificationId, notification)
+        notificationManager.notify(ReminderScheduler.NOTIFICATION_TAG_REMINDER, notificationId, notification)
     }
 
     private fun formatReminderContentText(
@@ -284,6 +299,7 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_DATE_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> {
                 RescheduleRemindersWorker.enqueue(context)

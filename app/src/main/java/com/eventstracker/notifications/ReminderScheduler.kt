@@ -1,11 +1,13 @@
 package com.eventstracker.notifications
 
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.eventstracker.data.local.SettingsDataStore
+import com.eventstracker.data.repository.EventRepository
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.ReminderType
 import com.eventstracker.domain.util.EventDateUtils
@@ -17,19 +19,39 @@ import javax.inject.Singleton
 @Singleton
 class ReminderScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val settingsDataStore: SettingsDataStore
+    private val settingsDataStore: SettingsDataStore,
+    private val eventRepository: EventRepository,
+    private val stateStore: ReminderStateStore
 ) {
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
+    /**
+     * Schedules the next regular reminder alarm for [event] (replacing any previous regular alarm).
+     * A pending snooze is NOT cancelled; it is restored if it is still in the future.
+     * Idempotent: safe to call on app start, boot, edit, etc.
+     */
     suspend fun scheduleReminder(
         event: Event,
         fromDefault24hTrigger: Boolean = false,
         triggeredOccurrenceMillis: Long = -1L
     ) {
-        cancelReminder(event.id)
+        cancelRegularAlarms(event.id)
 
-        if (!settingsDataStore.notificationsEnabled.first()) return
+        if (!settingsDataStore.notificationsEnabled.first()) {
+            cancelSnooze(event.id)
+            return
+        }
+
+        scheduleRegularReminder(event, fromDefault24hTrigger, triggeredOccurrenceMillis)
+        restoreSnoozeIfPending(event)
+    }
+
+    private fun scheduleRegularReminder(
+        event: Event,
+        fromDefault24hTrigger: Boolean,
+        triggeredOccurrenceMillis: Long
+    ) {
 
         val now = System.currentTimeMillis()
         var effectiveNow = now
@@ -54,8 +76,16 @@ class ReminderScheduler @Inject constructor(
             effectiveNow = maxOf(now, triggeredOccurrenceMillis + OCCURRENCE_ADVANCE_MILLIS)
         }
 
-        val occurrenceMillis = EventDateUtils.nextOccurrenceMillis(event, effectiveNow)
+        var occurrenceMillis = EventDateUtils.nextOccurrenceMillis(event, effectiveNow)
         if (!EventDateUtils.isRecurring(event) && occurrenceMillis <= effectiveNow) return
+
+        // A DEFAULT reminder was already delivered for this occurrence (24h-before or at-time):
+        // do not schedule an at-time duplicate; move on to the next occurrence if recurring.
+        if (event.reminderType == ReminderType.DEFAULT && stateStore.isNotified(event.id, occurrenceMillis)) {
+            if (!EventDateUtils.isRecurring(event)) return
+            effectiveNow = maxOf(now, occurrenceMillis + OCCURRENCE_ADVANCE_MILLIS)
+            occurrenceMillis = EventDateUtils.nextOccurrenceMillis(event, effectiveNow)
+        }
 
         if (event.reminderType == ReminderType.DEFAULT) {
             val trigger = occurrenceMillis - TWENTY_FOUR_HOURS_MILLIS
@@ -102,9 +132,13 @@ class ReminderScheduler @Inject constructor(
     }
 
     fun scheduleSnooze(event: Event, delayMillis: Long = 3_600_000L) {
-        val now = System.currentTimeMillis()
-        val triggerTime = now + delayMillis.coerceAtLeast(60_000L)
-        val occurrenceMillis = EventDateUtils.nextOccurrenceMillis(event, now)
+        val triggerTime = System.currentTimeMillis() + delayMillis.coerceAtLeast(60_000L)
+        stateStore.setSnoozeTrigger(event.id, triggerTime)
+        scheduleSnoozeAlarm(event, triggerTime)
+    }
+
+    private fun scheduleSnoozeAlarm(event: Event, triggerTime: Long) {
+        val occurrenceMillis = EventDateUtils.nextOccurrenceMillis(event, System.currentTimeMillis())
 
         val intent = Intent(context, ReminderReceiver::class.java).apply {
             putExtra(EXTRA_EVENT_ID, event.id)
@@ -125,6 +159,21 @@ class ReminderScheduler @Inject constructor(
         scheduleExactAlarm(pendingIntent, triggerTime)
     }
 
+    private fun restoreSnoozeIfPending(event: Event) {
+        val trigger = stateStore.getSnoozeTrigger(event.id)
+        if (trigger <= 0L) return
+        if (trigger > System.currentTimeMillis()) {
+            scheduleSnoozeAlarm(event, trigger)
+        } else {
+            stateStore.clearSnooze(event.id)
+        }
+    }
+
+    /** Loads every event and reschedules its reminder. Idempotent; call after permission/setting changes. */
+    suspend fun rescheduleAllEvents() {
+        rescheduleAll(eventRepository.getAllEventsOnce())
+    }
+
     suspend fun rescheduleAll(events: List<Event>) {
         if (!settingsDataStore.notificationsEnabled.first()) {
             cancelAll(events)
@@ -141,19 +190,51 @@ class ReminderScheduler @Inject constructor(
         }
     }
 
+    /** Cancels all alarms for the event, including a pending snooze. */
     fun cancelReminder(eventId: Long) {
-        listOf(SLOT_DEFAULT, SLOT_INTERVAL, SLOT_SNOOZE).forEach { slot ->
-            val intent = Intent(context, ReminderReceiver::class.java)
-            val pendingIntent = PendingIntent.getBroadcast(
-                context,
-                requestCodeFor(eventId, slot),
-                intent,
-                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-            )
-            pendingIntent?.let {
-                alarmManager.cancel(it)
-                it.cancel()
-            }
+        cancelRegularAlarms(eventId)
+        cancelSnooze(eventId)
+    }
+
+    /**
+     * Single clean-up entry point to call when an event is deleted: cancels reminder alarms and snooze,
+     * clears delivered/snooze tracking, and removes any delivered reminder and countdown notification.
+     * Call it before or after removing the event from the repository.
+     */
+    fun cancelAllForEvent(eventId: Long) {
+        cancelReminder(eventId)
+        stateStore.clearEvent(eventId)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.cancel(NOTIFICATION_TAG_REMINDER, eventId.toInt())
+        manager.cancel(NOTIFICATION_TAG_COUNTDOWN, eventId.toInt())
+        context.getSharedPreferences(CountdownNotificationManager.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(CountdownNotificationManager.dismissedKey(eventId))
+            .remove(CountdownNotificationManager.snoozedKey(eventId))
+            .apply()
+    }
+
+    private fun cancelSnooze(eventId: Long) {
+        cancelSlot(eventId, SLOT_SNOOZE)
+        stateStore.clearSnooze(eventId)
+    }
+
+    private fun cancelRegularAlarms(eventId: Long) {
+        cancelSlot(eventId, SLOT_DEFAULT)
+        cancelSlot(eventId, SLOT_INTERVAL)
+    }
+
+    private fun cancelSlot(eventId: Long, slot: Int) {
+        val intent = Intent(context, ReminderReceiver::class.java)
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            requestCodeFor(eventId, slot),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        pendingIntent?.let {
+            alarmManager.cancel(it)
+            it.cancel()
         }
     }
 
@@ -226,6 +307,10 @@ class ReminderScheduler @Inject constructor(
         const val EXTRA_IS_INTERVAL = "is_interval"
         const val EXTRA_IS_DEFAULT_24H = "is_default_24h"
         const val EXTRA_IS_SNOOZE = "is_snooze"
+
+        /** Notification tags keep reminder and countdown notifications for the same event id apart. */
+        const val NOTIFICATION_TAG_REMINDER = "remindly.reminder"
+        const val NOTIFICATION_TAG_COUNTDOWN = "remindly.countdown"
 
         private const val SLOT_DEFAULT = 0
         private const val SLOT_INTERVAL = 1

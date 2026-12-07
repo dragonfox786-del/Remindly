@@ -187,6 +187,7 @@ class ImportPreviewViewModel @Inject constructor(
     }
 
     fun refresh() {
+        if (_uiState.value.isImporting) return
         val source = _uiState.value.source
         if (!hasPermissionFor(source)) {
             _uiState.update { it.copy(hasPermission = false, isLoading = false, isScanning = false) }
@@ -228,7 +229,7 @@ class ImportPreviewViewModel @Inject constructor(
 
     fun toggleCalendarFilter(calendarId: Long) {
         val state = _uiState.value
-        if (state.source != ImportSource.CALENDAR || !state.hasPermission) return
+        if (state.source != ImportSource.CALENDAR || !state.hasPermission || state.isImporting) return
 
         val updatedIds = if (calendarId in state.selectedCalendarIds) {
             state.selectedCalendarIds - calendarId
@@ -261,11 +262,13 @@ class ImportPreviewViewModel @Inject constructor(
                 calendarImporter.scanCalendarEvents(selectedCalendarIds = updatedIds).getOrThrow()
             }.fold(
                 onSuccess = { candidates ->
-                    val preselected = candidates
-                        .filter { !it.alreadyImported }
-                        .map { it.calendarEventId }
-                        .toSet()
                     _uiState.update { current ->
+                        val previouslyKnown = current.calendarCandidates.map { it.calendarEventId }.toSet()
+                        val preselected = candidates
+                            .filter { !it.alreadyImported }
+                            .map { it.calendarEventId }
+                            .filter { it in current.selectedCalendarEventIds || it !in previouslyKnown }
+                            .toSet()
                         current.copy(
                             calendarCandidates = candidates,
                             selectedCalendarEventIds = preselected,
@@ -445,11 +448,13 @@ class ImportPreviewViewModel @Inject constructor(
 
         contactsImporter.scanContacts().fold(
             onSuccess = { candidates ->
-                val preselected = candidates
-                    .filter { !it.alreadyImported }
-                    .map { contactCandidateKey(it) }
-                    .toSet()
                 _uiState.update { current ->
+                    val previouslyKnown = current.contactCandidates.map { contactCandidateKey(it) }.toSet()
+                    val preselected = candidates
+                        .filter { !it.alreadyImported }
+                        .map { contactCandidateKey(it) }
+                        .filter { it in current.selectedContactKeys || it !in previouslyKnown }
+                        .toSet()
                     current.copy(
                         contactCandidates = candidates,
                         selectedContactKeys = preselected,
@@ -519,11 +524,13 @@ class ImportPreviewViewModel @Inject constructor(
 
         calendarImporter.scanCalendarEvents(selectedCalendarIds = activeCalendarIds).fold(
             onSuccess = { candidates ->
-                val preselected = candidates
-                    .filter { !it.alreadyImported }
-                    .map { it.calendarEventId }
-                    .toSet()
                 _uiState.update { current ->
+                    val previouslyKnown = current.calendarCandidates.map { it.calendarEventId }.toSet()
+                    val preselected = candidates
+                        .filter { !it.alreadyImported }
+                        .map { it.calendarEventId }
+                        .filter { it in current.selectedCalendarEventIds || it !in previouslyKnown }
+                        .toSet()
                     current.copy(
                         calendarCandidates = candidates,
                         selectedCalendarEventIds = preselected,

@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.ui.util.rememberToday
 import com.eventstracker.ui.components.BottomNavigationBar
 import com.eventstracker.ui.components.EventCard
 import com.eventstracker.ui.components.WishGeneratorDialog
@@ -76,7 +77,7 @@ fun CalendarScreen(
     val uiState by viewModel.uiState.collectAsState()
     val monthFormatter = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()) }
     val dateFormatter = remember { DateTimeFormatter.ofPattern("MMMM d", Locale.getDefault()) }
-    val today = LocalDate.now()
+    val today by rememberToday()
     var eventToDelete by remember { mutableStateOf<Event?>(null) }
     var wishesTargetEvent by remember { mutableStateOf<Event?>(null) }
 

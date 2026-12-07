@@ -15,6 +15,7 @@ import com.eventstracker.domain.util.SmartSuggestion
 import com.eventstracker.domain.util.SuggestionAction
 import com.eventstracker.notifications.CountdownNotificationManager
 import com.eventstracker.notifications.ReminderScheduler
+import com.eventstracker.ui.util.todayFlow
 import com.eventstracker.widgets.EventWidget
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -46,7 +47,8 @@ private data class HomeFilterInputs(
     val filter: TimeFilter,
     val searchQuery: String,
     val dismissedSuggestions: Set<Pair<Long, SuggestionAction>>,
-    val refreshTick: Int
+    val refreshTick: Int,
+    val today: LocalDate
 )
 
 private data class HomeComputedState(
@@ -91,13 +93,15 @@ class HomeViewModel @Inject constructor(
                 _selectedFilter,
                 _searchQuery,
                 _dismissedSuggestions,
-                _refreshTrigger
-            ) { filter, searchQuery, dismissedSuggestions, refreshTick ->
+                _refreshTrigger,
+                todayFlow()
+            ) { filter, searchQuery, dismissedSuggestions, refreshTick, today ->
                 HomeFilterInputs(
                     filter = filter,
                     searchQuery = searchQuery,
                     dismissedSuggestions = dismissedSuggestions,
-                    refreshTick = refreshTick
+                    refreshTick = refreshTick,
+                    today = today
                 )
             }
 
@@ -107,7 +111,7 @@ class HomeViewModel @Inject constructor(
                 inputsFlow
             ) { allEvents, userName, inputs ->
                 val zoneId = ZoneId.systemDefault()
-                val today = LocalDate.now(zoneId)
+                val today = inputs.today
                 val (startMillis, endMillis) = EventDateUtils.getFilterRangeMillis(inputs.filter, today, zoneId)
                 val startDate = EventDateUtils.toLocalDate(startMillis, zoneId)
                 val endDate = EventDateUtils.toLocalDate(endMillis, zoneId)
@@ -133,9 +137,10 @@ class HomeViewModel @Inject constructor(
                 }
 
                 val sortedEvents = searchedEvents.sortedWith(
-                    compareByDescending<Event> { it.isFavorite }
+                    // PRD 4.4: date ascending, then favorites, then birthdays.
+                    compareBy<Event> { EventDateUtils.nextOccurrenceDate(it, today, zoneId) }
+                        .thenByDescending { it.isFavorite }
                         .thenByDescending { it.category == EventCategory.BIRTHDAY }
-                        .thenBy { EventDateUtils.nextOccurrenceDate(it, today, zoneId) }
                         .thenBy { it.date }
                         .thenBy { it.title.lowercase() }
                 )
@@ -248,7 +253,8 @@ class HomeViewModel @Inject constructor(
 
     fun toggleFavorite(event: Event) {
         viewModelScope.launch {
-            eventRepository.updateEvent(event.copy(isFavorite = !event.isFavorite))
+            val latest = eventRepository.getEventById(event.id) ?: return@launch
+            eventRepository.updateEvent(latest.copy(isFavorite = !latest.isFavorite))
             countdownNotificationManager.refreshCountdowns()
             EventWidget.updateAllWidgets(context)
         }
@@ -256,7 +262,7 @@ class HomeViewModel @Inject constructor(
 
     fun deleteEvent(event: Event) {
         viewModelScope.launch {
-            reminderScheduler.cancelReminder(event.id)
+            reminderScheduler.cancelAllForEvent(event.id)
             countdownNotificationManager.cancelCountdownForEvent(event.id)
             eventRepository.deleteEvent(event)
             countdownNotificationManager.refreshCountdowns()

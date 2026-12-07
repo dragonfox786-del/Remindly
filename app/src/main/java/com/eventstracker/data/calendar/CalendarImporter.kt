@@ -10,6 +10,7 @@ import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
 import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.domain.util.RRuleMapper
 import com.eventstracker.notifications.CountdownNotificationManager
 import com.eventstracker.notifications.ReminderScheduler
 import com.eventstracker.ui.permissions.PermissionHelper
@@ -99,7 +100,9 @@ class CalendarImporter @Inject constructor(
                 CalendarContract.Instances.BEGIN,
                 CalendarContract.Instances.ALL_DAY,
                 CalendarContract.Instances.RRULE,
-                CalendarContract.Instances.DESCRIPTION
+                CalendarContract.Instances.DESCRIPTION,
+                CalendarContract.Instances.SELF_ATTENDEE_STATUS,
+                CalendarContract.Instances.VISIBLE
             )
 
             val earliestByEventId = linkedMapOf<Long, CalendarEventCandidate>()
@@ -119,10 +122,22 @@ class CalendarImporter @Inject constructor(
                 val allDayIndex = cursor.getColumnIndexOrThrow(CalendarContract.Instances.ALL_DAY)
                 val rruleIndex = cursor.getColumnIndex(CalendarContract.Instances.RRULE)
                 val descriptionIndex = cursor.getColumnIndex(CalendarContract.Instances.DESCRIPTION)
+                val attendeeStatusIndex = cursor.getColumnIndex(CalendarContract.Instances.SELF_ATTENDEE_STATUS)
+                val visibleIndex = cursor.getColumnIndex(CalendarContract.Instances.VISIBLE)
 
                 while (cursor.moveToNext()) {
                     val calendarId = cursor.getLong(calendarIdIndex)
                     if (selectedCalendarIds.isNotEmpty() && calendarId !in selectedCalendarIds) {
+                        continue
+                    }
+
+                    // Skip events the user declined and events from calendars hidden in the calendar app.
+                    if (attendeeStatusIndex >= 0 && !cursor.isNull(attendeeStatusIndex) &&
+                        cursor.getInt(attendeeStatusIndex) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED
+                    ) {
+                        continue
+                    }
+                    if (visibleIndex >= 0 && !cursor.isNull(visibleIndex) && cursor.getInt(visibleIndex) == 0) {
                         continue
                     }
 
@@ -293,7 +308,7 @@ class CalendarImporter @Inject constructor(
         context.contentResolver.query(
             CalendarContract.Calendars.CONTENT_URI,
             projection,
-            null,
+            "${CalendarContract.Calendars.VISIBLE} = 1",
             null,
             null
         )?.use { cursor ->
@@ -342,7 +357,6 @@ class CalendarImporter @Inject constructor(
 
     private fun classifyEvent(title: String, rrule: String): Pair<EventCategory, RepeatRule> {
         val lowerTitle = title.lowercase(Locale.US)
-        val rruleUpper = rrule.uppercase(Locale.US)
 
         val category = when {
             lowerTitle.contains("birthday") -> EventCategory.BIRTHDAY
@@ -350,12 +364,12 @@ class CalendarImporter @Inject constructor(
             else -> EventCategory.OTHER
         }
 
-        val repeatRule = when {
-            category == EventCategory.BIRTHDAY || category == EventCategory.ANNIVERSARY -> RepeatRule.YEARLY
-            rruleUpper.contains("FREQ=YEARLY") -> RepeatRule.YEARLY
-            rruleUpper.contains("FREQ=MONTHLY") -> RepeatRule.MONTHLY
-            rruleUpper.contains("FREQ=WEEKLY") -> RepeatRule.WEEKLY
-            else -> RepeatRule.NONE
+        // Birthdays/anniversaries always repeat yearly. Otherwise map only the RRULEs RepeatRule can
+        // represent exactly (see RRuleMapper); anything else imports as a one-time event.
+        val repeatRule = if (category == EventCategory.BIRTHDAY || category == EventCategory.ANNIVERSARY) {
+            RepeatRule.YEARLY
+        } else {
+            RRuleMapper.map(rrule)
         }
 
         return category to repeatRule

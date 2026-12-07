@@ -474,4 +474,56 @@ class EventDateUtilsTest {
         assertEquals(expectedPickerUtc, EventDateUtils.localEventMillisToDatePickerUtcMillis(lateNightLaMillis, losAngelesZone))
         assertEquals(expectedPickerUtc, EventDateUtils.localEventMillisToDatePickerUtcMillis(earlyMorningKolkataMillis, kolkataZone))
     }
+
+    @Test
+    fun feb29BaseDateUsesBirthYearWhenKnown() {
+        val parsed = ParsedContactDate(month = 2, day = 29, year = 1996)
+        val now = EventDateUtils.toLocalEventMillis(LocalDate.of(2026, 6, 1), zoneId = utcZone)
+        val base = EventDateUtils.birthdayBaseMillis(parsed, now, utcZone)
+        assertEquals(LocalDate.of(1996, 2, 29), EventDateUtils.toLocalDate(base, utcZone))
+    }
+
+    @Test
+    fun feb29BaseDateUsesMostRecentLeapYearWhenYearUnknown() {
+        val parsed = ParsedContactDate(month = 2, day = 29, year = null)
+        val now = EventDateUtils.toLocalEventMillis(LocalDate.of(2026, 6, 1), zoneId = utcZone)
+        val base = EventDateUtils.birthdayBaseMillis(parsed, now, utcZone)
+        assertEquals(LocalDate.of(2024, 2, 29), EventDateUtils.toLocalDate(base, utcZone))
+        assertEquals(2024, EventDateUtils.mostRecentLeapYear(2026))
+        assertEquals(2028, EventDateUtils.mostRecentLeapYear(2028))
+    }
+
+    @Test
+    fun feb29EventFallsBackToFeb28InNonLeapYearsAndKeepsFeb29InLeapYears() {
+        val parsed = ParsedContactDate(month = 2, day = 29, year = null)
+        val now = EventDateUtils.toLocalEventMillis(LocalDate.of(2026, 6, 1), zoneId = utcZone)
+        val event = Event(
+            id = 1L,
+            title = "Leap",
+            category = EventCategory.BIRTHDAY,
+            date = EventDateUtils.birthdayBaseMillis(parsed, now, utcZone),
+            createdAt = 0L,
+            repeatRule = RepeatRule.YEARLY
+        )
+        assertEquals(
+            LocalDate.of(2027, 2, 28),
+            EventDateUtils.nextOccurrenceDate(event, LocalDate.of(2026, 6, 1), utcZone)
+        )
+        assertEquals(
+            LocalDate.of(2028, 2, 29),
+            EventDateUtils.nextOccurrenceDate(event, LocalDate.of(2027, 3, 1), utcZone)
+        )
+        assertTrue(EventDateUtils.occursOnDate(event, LocalDate.of(2029, 2, 28), utcZone))
+        assertFalse(EventDateUtils.occursOnDate(event, LocalDate.of(2029, 3, 1), utcZone))
+    }
+
+    @Test
+    fun nonFeb29BirthdayBaseMatchesNextBirthday() {
+        val parsed = ParsedContactDate(month = 7, day = 4, year = 1990)
+        val now = EventDateUtils.toLocalEventMillis(LocalDate.of(2026, 6, 1), zoneId = utcZone)
+        assertEquals(
+            EventDateUtils.nextBirthdayMillis(parsed, now, utcZone),
+            EventDateUtils.birthdayBaseMillis(parsed, now, utcZone)
+        )
+    }
 }

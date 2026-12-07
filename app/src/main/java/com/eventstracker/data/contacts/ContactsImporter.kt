@@ -81,6 +81,7 @@ class ContactsImporter @Inject constructor(
 
             val seenKeys = mutableSetOf<ScanDedupeKey>()
             val candidates = mutableListOf<ContactCandidate>()
+            val sortKeys = mutableMapOf<Triple<Long, EventCategory, String>, Long>()
 
             resolver.query(
                 ContactsContract.Data.CONTENT_URI,
@@ -132,7 +133,13 @@ class ContactsImporter @Inject constructor(
                     )
                     if (!seenKeys.add(dedupeKey)) continue
 
-                    val eventDateMillis = EventDateUtils.nextBirthdayMillis(
+                    // Stored base date preserves Feb 29 (see EventDateUtils.birthdayBaseMillis).
+                    val eventDateMillis = EventDateUtils.birthdayBaseMillis(
+                        parsed = parsedDate,
+                        nowMillis = nowMillis,
+                        zoneId = zoneId
+                    )
+                    sortKeys[Triple(contactId, category, rawDate)] = EventDateUtils.nextBirthdayMillis(
                         parsed = parsedDate,
                         nowMillis = nowMillis,
                         zoneId = zoneId
@@ -161,7 +168,7 @@ class ContactsImporter @Inject constructor(
 
             candidates.sortedWith(
                 compareBy<ContactCandidate> { it.alreadyImported }
-                    .thenBy { it.eventDateMillis }
+                    .thenBy { sortKeys[Triple(it.contactId, it.category, it.rawDate)] ?: it.eventDateMillis }
                     .thenBy { it.name.lowercase(Locale.US) }
             )
         }

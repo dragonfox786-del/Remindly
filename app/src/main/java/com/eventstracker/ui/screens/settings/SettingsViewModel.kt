@@ -1,6 +1,7 @@
 package com.eventstracker.ui.screens.settings
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.eventstracker.data.backup.BackupManager
@@ -16,13 +17,17 @@ import com.eventstracker.ui.permissions.PermissionHelper
 import com.eventstracker.widgets.EventWidget
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class SettingsUiState(
@@ -35,8 +40,8 @@ data class SettingsUiState(
     val exactAlarmGranted: Boolean = false,
     val showClearConfirmDialog: Boolean = false,
     val isImportingContacts: Boolean = false,
-    val importContactsResult: String? = null,
-    val exportResult: String? = null,
+    val showImportDialog: Boolean = false,
+    val importFileLoaded: Boolean = false,
     val userName: String = "",
     val countdownNotificationsEnabled: Boolean = true,
     val autoBackupEnabled: Boolean = false,
@@ -73,9 +78,16 @@ class SettingsViewModel @Inject constructor(
         val exactAlarmGranted: Boolean,
         val showClearConfirmDialog: Boolean = false,
         val isImportingContacts: Boolean = false,
-        val importContactsResult: String? = null,
-        val exportResult: String? = null
+        val showImportDialog: Boolean = false,
+        val importFileLoaded: Boolean = false
     )
+
+    private val _messages = Channel<String>(Channel.BUFFERED)
+    /** One-shot snackbar messages; queued so concurrent results never cancel each other. */
+    val messages = _messages.receiveAsFlow()
+
+    // Loaded backup JSON is kept here (survives rotation) but out of the UI state/saved state.
+    private var pendingImportJson: String? = null
 
     private val _transientState = MutableStateFlow(
         TransientSettingsState(
@@ -132,8 +144,8 @@ class SettingsViewModel @Inject constructor(
             exactAlarmGranted = transient.exactAlarmGranted,
             showClearConfirmDialog = transient.showClearConfirmDialog,
             isImportingContacts = transient.isImportingContacts,
-            importContactsResult = transient.importContactsResult,
-            exportResult = transient.exportResult,
+            showImportDialog = transient.showImportDialog,
+            importFileLoaded = transient.importFileLoaded,
             userName = displayPrefs.userName,
             countdownNotificationsEnabled = notificationPrefs.second,
             autoBackupEnabled = backupPrefs.first,
@@ -150,12 +162,20 @@ class SettingsViewModel @Inject constructor(
     )
 
     fun refreshPermissions() {
+        val wasExactGranted = _transientState.value.exactAlarmGranted
+        val nowExactGranted = PermissionHelper.canScheduleExactAlarms(context)
+        if (!wasExactGranted && nowExactGranted) {
+            // Stopgap: reschedule here so existing reminders become exact.
+            viewModelScope.launch {
+                reminderScheduler.rescheduleAllEvents()
+            }
+        }
         _transientState.update {
             it.copy(
                 contactsPermissionGranted = PermissionHelper.hasContactsPermission(context),
                 calendarPermissionGranted = PermissionHelper.hasCalendarPermission(context),
                 notificationPermissionGranted = PermissionHelper.hasNotificationPermission(context),
-                exactAlarmGranted = PermissionHelper.canScheduleExactAlarms(context)
+                exactAlarmGranted = nowExactGranted
             )
         }
     }
@@ -270,33 +290,55 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             val result = backupManager.exportEventsToFile()
             result.fold(
-                onSuccess = { pathMessage ->
-                    _transientState.update { it.copy(exportResult = pathMessage) }
+                onSuccess = { pathMessage -> _messages.send(pathMessage) },
+                onFailure = { error -> _messages.send("Export failed: ${error.message}") }
+            )
+        }
+    }
+
+    fun showImportDialog() {
+        _transientState.update { it.copy(showImportDialog = true) }
+    }
+
+    fun dismissImportDialog() {
+        pendingImportJson = null
+        _transientState.update { it.copy(showImportDialog = false, importFileLoaded = false) }
+    }
+
+    fun loadImportFile(uri: Uri) {
+        viewModelScope.launch {
+            val content = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
+                        ?: error("Could not open file")
+                }
+            }
+            content.fold(
+                onSuccess = { text ->
+                    pendingImportJson = text
+                    _transientState.update { it.copy(importFileLoaded = text.isNotBlank()) }
+                    if (text.isBlank()) _messages.send("Selected file is empty")
                 },
                 onFailure = { error ->
-                    _transientState.update {
-                        it.copy(exportResult = "Export failed: ${error.message}")
-                    }
+                    pendingImportJson = null
+                    _transientState.update { it.copy(importFileLoaded = false) }
+                    _messages.send("Could not read file: ${error.message ?: "unknown error"}")
                 }
             )
         }
     }
 
-    fun importEvents(json: String) {
+    fun importLoadedFile() {
+        val json = pendingImportJson?.takeIf { it.isNotBlank() } ?: return
+        dismissImportDialog()
         viewModelScope.launch {
             val result = backupManager.importEventsFromJson(json)
             result.fold(
                 onSuccess = { count ->
                     countdownNotificationManager.refreshCountdowns()
-                    _transientState.update {
-                        it.copy(exportResult = "Imported $count events")
-                    }
+                    _messages.send("Imported $count events")
                 },
-                onFailure = { error ->
-                    _transientState.update {
-                        it.copy(exportResult = "Import failed: ${error.message}")
-                    }
-                }
+                onFailure = { error -> _messages.send("Import failed: ${error.message}") }
             )
         }
     }
@@ -307,30 +349,14 @@ class SettingsViewModel @Inject constructor(
             val result = contactsImporter.importBirthdays()
             result.fold(
                 onSuccess = { events ->
-                    _transientState.update {
-                        it.copy(
-                            isImportingContacts = false,
-                            importContactsResult = "Imported ${events.size} birthdays"
-                        )
-                    }
+                    _transientState.update { it.copy(isImportingContacts = false) }
+                    _messages.send("Imported ${events.size} birthdays")
                 },
                 onFailure = { error ->
-                    _transientState.update {
-                        it.copy(
-                            isImportingContacts = false,
-                            importContactsResult = "Import failed: ${error.message}"
-                        )
-                    }
+                    _transientState.update { it.copy(isImportingContacts = false) }
+                    _messages.send("Import failed: ${error.message}")
                 }
             )
         }
-    }
-
-    fun clearImportContactsResult() {
-        _transientState.update { it.copy(importContactsResult = null) }
-    }
-
-    fun clearExportResult() {
-        _transientState.update { it.copy(exportResult = null) }
     }
 }

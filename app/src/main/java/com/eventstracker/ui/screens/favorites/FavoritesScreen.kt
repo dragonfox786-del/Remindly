@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.ui.util.rememberToday
 import com.eventstracker.ui.components.BottomNavigationBar
 import com.eventstracker.ui.components.EventCard
 import com.eventstracker.ui.components.WishGeneratorDialog
@@ -166,7 +167,7 @@ fun FavoritesScreen(
             }
         } else {
             val zoneId = ZoneId.systemDefault()
-            val today = LocalDate.now(zoneId)
+            val today by rememberToday()
             val nextSpotlight = uiState.events.firstOrNull { event ->
                 !EventDateUtils.nextOccurrenceDate(event, today, zoneId).isBefore(today)
             }
