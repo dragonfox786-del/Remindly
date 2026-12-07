@@ -88,6 +88,14 @@ class ReminderTriggersTest {
     }
 
     @Test
+    fun cardLabel_saysRemindedForYearlyEventEarlierToday() {
+        // Birthday at 09:00 today, viewed at 22:30: the card still shows today, so the reminder is done.
+        val now = instant(LocalDateTime.of(2026, 12, 7, 22, 30))
+        val e = event(LocalDateTime.of(2000, 12, 7, 9, 0), ReminderType.DEFAULT, RepeatRule.YEARLY)
+        assertEquals("Reminded", ReminderTriggers.cardLabel(e, now, utc, Locale.US))
+    }
+
+    @Test
     fun cardLabel_intervalShowsNextReminderTime() {
         val now = instant(LocalDateTime.of(2026, 6, 20, 12, 30))
         val e = event(LocalDateTime.of(2026, 6, 20, 18, 0), ReminderType.SIX_HOURS)

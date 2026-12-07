@@ -54,7 +54,12 @@ object ReminderTriggers {
         val type = event.reminderType
         if (type == ReminderType.NONE) return "No reminder"
 
-        val occurrence = EventDateUtils.nextOccurrenceMillis(event, nowMillis, zoneId)
+        // Use the occurrence the card displays (date-based: an event later today OR earlier today
+        // is still "today"), not nextOccurrenceMillis, which rolls to next year once today's time passes.
+        val today = EventDateUtils.instantToLocalDate(nowMillis, zoneId)
+        val displayedDate = EventDateUtils.nextOccurrenceDate(event, today, zoneId)
+        val eventTime = EventDateUtils.toLocalDateTime(event.date).toLocalTime()
+        val occurrence = EventDateUtils.occurrenceToInstantMillis(displayedDate.atTime(eventTime), zoneId)
 
         if (type.isInterval) {
             val windowStart = occurrence - DAY_MILLIS
