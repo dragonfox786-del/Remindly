@@ -103,12 +103,12 @@ fun EventCard(
             .fillMaxWidth()
             .animateContentSize()
             .clickable { expanded = !expanded },
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.22f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
             modifier = Modifier
@@ -121,7 +121,7 @@ fun EventCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(54.dp)
                         .clip(CircleShape)
                         .background(accentColor.copy(alpha = 0.2f)),
                     contentAlignment = Alignment.Center

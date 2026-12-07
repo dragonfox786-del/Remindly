@@ -168,15 +168,21 @@ fun ImportPreviewScreen(
     val hasNothingToImport = uiState.eligibleCount == 0
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = when (uiState.source) {
-                            ImportSource.CONTACTS -> "Import from Contacts"
-                            ImportSource.CALENDAR -> "Import from Calendar"
-                        }
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text("BRING YOUR PEOPLE IN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = when (uiState.source) {
+                                ImportSource.CONTACTS -> "Contacts"
+                                ImportSource.CALENDAR -> "Calendar events"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {

@@ -161,14 +161,22 @@ fun MainScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
                     Column {
                         Text(
-                            text = uiState.greeting,
-                            style = MaterialTheme.typography.headlineSmall,
+                            text = "REMINDLY  ·  YOUR PEOPLE, YOUR MOMENTS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = uiState.greeting,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -201,7 +209,8 @@ fun MainScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background
                 )
             )
         },
@@ -230,7 +239,7 @@ fun MainScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 18.dp)
         ) {
             if (!canScheduleExact) {
                 ExactAlarmBanner(
@@ -402,7 +411,7 @@ private fun FavoriteHighlightsSection(
                     modifier = Modifier
                         .width(156.dp)
                         .clickable { onFavoriteClick(event) },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surface
                     ),
@@ -509,7 +518,7 @@ private fun SmartSuggestionsRow(
         items(groups, key = { "suggestion_group_${it.eventId}" }) { group ->
             Card(
                 modifier = Modifier.width(if (groups.size == 1) 340.dp else 300.dp),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
                 ),

@@ -113,9 +113,15 @@ fun CalendarScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("📅 Calendar", fontWeight = FontWeight.Bold) },
+                title = {
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text("YOUR SCHEDULE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text("Calendar", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                    }
+                },
                 actions = {
                     if (uiState.selectedDate != today || uiState.selectedMonth != YearMonth.from(today)) {
                         TextButton(onClick = { viewModel.selectDate(today) }) {

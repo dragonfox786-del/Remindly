@@ -112,12 +112,13 @@ fun FavoritesScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("⭐ ", style = MaterialTheme.typography.headlineSmall)
-                        Text("Favorite Events", fontWeight = FontWeight.Bold)
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text("THE PEOPLE CLOSEST TO YOU", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text("Favorites", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             )
@@ -307,7 +308,7 @@ private fun FavoriteSpotlightCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onEditClick),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(
             containerColor = accentColor.copy(alpha = 0.08f)
         ),
