@@ -1,7 +1,6 @@
 package com.eventstracker.widgets
 
 import android.content.Context
-import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
@@ -10,13 +9,11 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
-import androidx.glance.action.Action
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.action.actionStartActivity as appWidgetActionStartActivity
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
@@ -141,24 +138,24 @@ class EventWidget : GlanceAppWidget() {
     ) {
         val size = LocalSize.current
         val widgetBackground = DayNightColorProvider(
-            day = Color(0xFF6750A4),
-            night = Color(0xFF6750A4)
+            day = Color(0xFFF4F2FB),
+            night = Color(0xFF2A2740)
         )
         val cardBackground = DayNightColorProvider(
-            day = Color(0x22FFFFFF),
+            day = Color(0xAAFFFFFF),
             night = Color(0x22FFFFFF)
         )
         val whiteColor = DayNightColorProvider(
-            day = Color.White,
-            night = Color.White
+            day = Color(0xFF232033),
+            night = Color(0xFFF1EEFF)
         )
         val secondaryWhiteColor = DayNightColorProvider(
-            day = Color(0xFFEADDFF),
-            night = Color(0xFFEADDFF)
+            day = Color(0xFF5F5B73),
+            night = Color(0xFFB9B5D0)
         )
         val goldColor = DayNightColorProvider(
-            day = Color(0xFFFFD700),
-            night = Color(0xFFFFD700)
+            day = Color(0xFF6E8F14),
+            night = Color(0xFFCCFE82)
         )
 
         when {
@@ -254,10 +251,7 @@ class EventWidget : GlanceAppWidget() {
                     modifier = GlanceModifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = nextEvent.effectiveIcon(),
-                        style = TextStyle(fontSize = 20.sp, color = whiteColor)
-                    )
+                    EmojiBadge(nextEvent, size = 36.dp, fontSize = 18.sp)
                     if (nextEvent.isFavorite) {
                         Spacer(modifier = GlanceModifier.width(4.dp))
                         Text(
@@ -433,10 +427,7 @@ class EventWidget : GlanceAppWidget() {
                             .clickable(openEventAction(context, event.id)),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = event.effectiveIcon(),
-                            style = TextStyle(fontSize = 15.sp, color = whiteColor)
-                        )
+                        EmojiBadge(event, size = 30.dp, fontSize = 14.sp)
                         Spacer(modifier = GlanceModifier.width(8.dp))
                         Column(
                             modifier = GlanceModifier.defaultWeight(),
@@ -467,15 +458,6 @@ class EventWidget : GlanceAppWidget() {
         }
     }
 
-    private fun openEventAction(context: Context, eventId: Long): Action {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            action = "com.eventstracker.OPEN_EVENT_$eventId"
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra(MainActivity.EXTRA_OPEN_EVENT_ID, eventId)
-        }
-        return appWidgetActionStartActivity(intent)
-    }
-
     companion object {
         private val SMALL_SIZE = DpSize(110.dp, 110.dp)
         private val MEDIUM_SIZE = DpSize(240.dp, 110.dp)
@@ -484,6 +466,14 @@ class EventWidget : GlanceAppWidget() {
         suspend fun updateAllWidgets(context: Context) {
             try {
                 EventWidget().updateAll(context)
+            } catch (_: Exception) {
+            }
+            try {
+                CountdownWidget().updateAll(context)
+            } catch (_: Exception) {
+            }
+            try {
+                WishesWidget().updateAll(context)
             } catch (_: Exception) {
             }
         }
