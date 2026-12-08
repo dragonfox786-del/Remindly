@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">Remindly</string>
     <string name="widget_description">Shows your upcoming birthdays, anniversaries, and events</string>
+    <string name="widget_countdown_description">Days left until your next event</string>
+    <string name="widget_wishes_description">Today\'s birthdays and events with quick call and WhatsApp wishes</string>
 </resources>
