@@ -71,7 +71,7 @@ import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.domain.util.ReminderTriggers
 import com.eventstracker.ui.theme.FavoriteGold
-import com.eventstracker.ui.theme.resolveEventAccentColor
+
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -109,7 +109,7 @@ fun EventCard(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val accentColor = resolveEventAccentColor(event)
+    val accentColor = CategoryColor(event.category, event.color)
     val surfaceColor = MaterialTheme.colorScheme.surface
     val tintedContainer = remember(accentColor, surfaceColor) {
         accentColor.copy(alpha = 0.10f).compositeOver(surfaceColor)

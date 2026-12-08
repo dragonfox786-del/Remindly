@@ -64,11 +64,11 @@ import com.eventstracker.ui.components.EmptyState
 import com.eventstracker.ui.components.EventCard
 import com.eventstracker.ui.components.staggeredAppear
 import com.eventstracker.ui.components.CalendarDateIndicator
+import com.eventstracker.ui.components.CategoryColor
 import com.eventstracker.ui.components.HeaderIconButton
 import com.eventstracker.ui.components.PageHeader
 import com.eventstracker.ui.components.WishGeneratorDialog
 import com.eventstracker.ui.navigation.Screen
-import com.eventstracker.ui.theme.resolveEventAccentColor
 import com.eventstracker.ui.util.rememberToday
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -279,7 +279,7 @@ fun CalendarScreen(
                             } else {
                                 val dayDate = uiState.selectedMonth.atDay(day)
                                 val dayEvents = uiState.eventsByDay[day].orEmpty()
-                                val dotColors = dayEvents.map { resolveEventAccentColor(it) }.take(3)
+                                val dotColors = dayEvents.map { CategoryColor(it.category, it.color) }.take(3)
                                 val isSelected = dayDate == uiState.selectedDate
                                 val isToday = dayDate == today
 
