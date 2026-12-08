@@ -93,7 +93,7 @@ private class EventCardDisplay(
 )
 
 /**
- * Editorial event card: accent top rule, emoji + date rail on the left, category eyebrow,
+ * Editorial event card: inset category accent, emoji + date rail on the left, category eyebrow,
  * serif title, countdown/repeat pills and reminder meta on the right. Tapping expands
  * notes/meta and quick actions (Edit, Wishes, Call, SMS, Delete) — all unchanged.
  */
@@ -153,16 +153,11 @@ fun EventCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .background(accentColor)
-            )
+            InsetCardAccent(color = accentColor)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -229,12 +224,6 @@ fun EventCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(18.dp)
-                                    .height(3.dp)
-                                    .background(accentColor, RoundedCornerShape(2.dp))
-                            )
                             Text(
                                 text = event.effectiveCategoryLabel().uppercase(),
                                 style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.1.sp),

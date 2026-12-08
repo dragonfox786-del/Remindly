@@ -82,9 +82,11 @@ import com.eventstracker.domain.util.SmartSuggestion
 import com.eventstracker.domain.util.SuggestionGroup
 import com.eventstracker.domain.util.SuggestionAction
 import com.eventstracker.ui.components.AccentTile
+import com.eventstracker.ui.components.CategoryColor
 import com.eventstracker.ui.components.DockClearance
 import com.eventstracker.ui.components.EventCard
 import com.eventstracker.ui.components.HeaderIconButton
+import com.eventstracker.ui.components.InsetCardAccent
 import com.eventstracker.ui.components.MetaPill
 import com.eventstracker.ui.components.OrganicBlob
 import com.eventstracker.ui.components.pastelWash
@@ -686,7 +688,7 @@ private fun FavoriteHighlightsSection(
             contentPadding = PaddingValues(vertical = 2.dp)
         ) {
             items(favorites, key = { "fav_highlight_${it.id}" }) { event ->
-                val accentColor = resolveEventAccentColor(event)
+                val accentColor = CategoryColor(event.category, event.color)
                 Card(
                     modifier = Modifier
                         .width(176.dp)
@@ -699,16 +701,11 @@ private fun FavoriteHighlightsSection(
                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(4.dp)
-                                .background(accentColor)
-                        )
+                        InsetCardAccent(color = accentColor)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp)
+                                .padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

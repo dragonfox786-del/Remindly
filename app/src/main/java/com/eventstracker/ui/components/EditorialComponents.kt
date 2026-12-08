@@ -69,6 +69,31 @@ fun EditorialEyebrow(
 }
 
 /**
+ * Small inset category accent used by event cards. It replaces full-bleed top
+ * stripes with a restrained 44dp pill, centered 14dp below the card edge.
+ */
+@Composable
+fun InsetCardAccent(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(20.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 14.dp)
+                .size(width = 44.dp, height = 3.dp)
+                .clip(RoundedCornerShape(50))
+                .background(color.copy(alpha = 0.86f))
+        )
+    }
+}
+
+/**
  * In-content page header replacing TopAppBar: eyebrow, serif title, helper subtitle,
  * and an optional trailing slot (search, today, icon tiles...).
  */
