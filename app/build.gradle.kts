@@ -31,6 +31,17 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        // Private release key, never committed: CI decodes it from GitHub Secrets and passes the
+        // path and passwords through these environment variables.
+        val releaseStore = System.getenv("RELEASE_KEYSTORE_PATH")
+        if (!releaseStore.isNullOrBlank() && file(releaseStore).exists()) {
+            create("release") {
+                storeFile = file(releaseStore)
+                storePassword = System.getenv("RELEASE_STORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -38,8 +49,8 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            // Production releases must be signed with a private release key outside this repository.
-            // Without a configured release signing identity, Gradle produces an unsigned release APK.
+            // Signed with the private release key when it is configured (CI); otherwise unsigned.
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
