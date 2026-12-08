@@ -5,6 +5,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import com.eventstracker.ui.components.ScallopShape
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -99,7 +111,6 @@ import com.eventstracker.ui.components.EventCard
 import com.eventstracker.ui.components.HeaderIconButton
 import com.eventstracker.ui.components.InsetCardAccent
 import com.eventstracker.ui.components.MetaPill
-import com.eventstracker.ui.components.OrganicBlob
 import com.eventstracker.ui.components.pastelWash
 import com.eventstracker.ui.components.PageHeader
 import com.eventstracker.ui.components.SectionHeading
@@ -415,6 +426,7 @@ private fun UpcomingMomentsHero(
                     .align(Alignment.TopEnd)
                     .padding(end = 24.dp),
                 size = 132.dp,
+                shape = ScallopShape(lobes = 14, amplitude = 0.07f),
                 color = pastelWash(PastelSky, 0.55f),
                 rotationMillis = 38_000,
                 clockwise = true,
@@ -428,6 +440,7 @@ private fun UpcomingMomentsHero(
                     .align(Alignment.BottomEnd)
                     .padding(end = 84.dp, bottom = 14.dp),
                 size = 66.dp,
+                shape = PetalShape(petals = 4, depth = 0.34f),
                 color = pastelWash(PastelLime, 0.45f),
                 rotationMillis = 26_000,
                 clockwise = false,
@@ -441,6 +454,7 @@ private fun UpcomingMomentsHero(
                     .align(Alignment.BottomStart)
                     .padding(start = 12.dp, bottom = 8.dp),
                 size = 44.dp,
+                shape = PetalShape(petals = 6, depth = 0.24f),
                 color = pastelWash(PastelBlush, 0.5f),
                 rotationMillis = 20_000,
                 clockwise = true,
@@ -501,6 +515,7 @@ private const val HERO_MAX_PAGES = 5
 private fun AnimatedHeroBlob(
     modifier: Modifier,
     size: Dp,
+    shape: Shape,
     color: Color,
     rotationMillis: Int,
     clockwise: Boolean,
@@ -528,16 +543,49 @@ private fun AnimatedHeroBlob(
     val density = LocalDensity.current
     val floatPx = with(density) { floatDistance.toPx() }
     val parallaxPx = with(density) { parallaxPerPage.toPx() }
-    OrganicBlob(
+    Box(
         modifier = modifier
             .size(size)
             .graphicsLayer {
                 rotationZ = rotation.value
                 translationY = drift.value * floatPx
                 translationX = pagerPosition() * parallaxPx
-            },
-        color = color
+            }
+            .clip(shape)
+            .background(color)
     )
+}
+
+/**
+ * Clover/flower outline: [petals] rounded petals meeting in soft inner notches.
+ * [depth] is how far the notches cut toward the centre (0 = circle).
+ */
+private class PetalShape(
+    private val petals: Int,
+    private val depth: Float
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density
+    ): Outline {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val base = minOf(size.width, size.height) / 2f
+        val steps = 160
+        val path = Path()
+        for (i in 0..steps) {
+            val t = (i.toFloat() / steps) * (2f * PI.toFloat())
+            val petal = abs(cos(petals * t / 2f))
+            // sqrt rounds the petal tips; notches stay soft rather than spiky.
+            val r = base * (1f - depth * (1f - sqrt(petal)))
+            val x = cx + r * cos(t)
+            val y = cy + r * sin(t)
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        return Outline.Generic(path)
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
