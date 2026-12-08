@@ -44,7 +44,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.util.GreetingHelper
-import com.eventstracker.ui.theme.resolveEventAccentColor
+import com.eventstracker.ui.components.CategoryColor
 import kotlinx.coroutines.delay
 
 /**
@@ -57,7 +57,7 @@ fun WishGeneratorDialog(
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
-    val accentColor = resolveEventAccentColor(event)
+    val accentColor = CategoryColor(event.category, event.color)
     val wishes = remember(event) { GreetingHelper.generateWishes(event) }
     val hasPhone = event.contactPhone.isNotBlank()
     var copiedIndex by remember(event.id) { mutableStateOf<Int?>(null) }

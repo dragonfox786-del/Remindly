@@ -10,7 +10,8 @@ import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
 import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.util.EventDateUtils
-import com.eventstracker.domain.util.RRuleMapper
+import com.eventstracker.domain.util.EventDuplicateKey
+import com.eventstracker.domain.util.CalendarEventClassifier
 import com.eventstracker.notifications.CountdownNotificationManager
 import com.eventstracker.notifications.ReminderScheduler
 import com.eventstracker.ui.permissions.PermissionHelper
@@ -45,7 +46,9 @@ data class CalendarEventCandidate(
     val repeatRule: RepeatRule,
     val notes: String,
     val alreadyImported: Boolean,
-    /** True for birthdays/anniversaries and events from a device birthdays calendar. */
+    /** Set for an existing calendar-linked event whose source record has changed. */
+    val existingEventId: Long? = null,
+    /** True for birthdays/anniversaries and entries in a device celebrations calendar. */
     val isCelebration: Boolean = true
 )
 
@@ -89,6 +92,15 @@ class CalendarImporter @Inject constructor(
             val queryEndMillis = endOfWindowMillis + ONE_DAY_MILLIS
 
             val calendarNames = queryCalendarsInternal().associate { it.id to it.displayName }
+            // Snapshot once. Source IDs reconcile previously imported records; normalized keys
+            // prevent duplicates against hand-created events and within large import batches.
+            val existingEvents = eventRepository.getAllEventsOnce()
+            val existingByCalendarSource = existingEvents
+                .filter { it.sourceCalendarId != null && it.sourceCalendarEventId != null }
+                .associateBy { it.sourceCalendarId!! to it.sourceCalendarEventId!! }
+            val existingByDuplicateKey = existingEvents.associateBy {
+                EventDuplicateKey.create(it.title, it.category, it.date)
+            }
 
             val uriBuilder = CalendarContract.Instances.CONTENT_URI.buildUpon()
             ContentUris.appendId(uriBuilder, queryBeginMillis)
@@ -194,7 +206,30 @@ class CalendarImporter @Inject constructor(
                         calendarNames[calendarId] ?: "Calendar"
                     }
 
-                    val (category, repeatRule) = classifyEvent(title = title, rrule = rrule)
+                    val (category, repeatRule) = CalendarEventClassifier.classify(
+                        title = title,
+                        rrule = rrule,
+                        calendarName = calendarName
+                    )
+                    val sourceExisting = existingByCalendarSource[calendarId to calendarEventId]
+                    val duplicateExisting = existingByDuplicateKey[
+                        EventDuplicateKey.create(title, category, normalizedStartMillis)
+                    ]
+                    // Rows imported before source IDs were added can be linked on the first rescan,
+                    // but only when their provenance already says they came from Calendar.
+                    val legacyCalendarExisting = duplicateExisting?.takeIf {
+                        it.source.equals("calendar", ignoreCase = true)
+                    }
+                    val matchedExisting = sourceExisting ?: legacyCalendarExisting
+                    val normalizedNotes = description.ifBlank {
+                        if (calendarName.isNotBlank()) "Imported from $calendarName" else "Imported from calendar"
+                    }
+                    val isSameAsImported = matchedExisting != null &&
+                        matchedExisting.title == title &&
+                        matchedExisting.category == category &&
+                        matchedExisting.date == normalizedStartMillis &&
+                        matchedExisting.repeatRule == repeatRule &&
+                        matchedExisting.notes == normalizedNotes
 
                     earliestByEventId[calendarEventId] = CalendarEventCandidate(
                         calendarEventId = calendarEventId,
@@ -205,24 +240,19 @@ class CalendarImporter @Inject constructor(
                         startMillis = normalizedStartMillis,
                         isAllDay = isAllDay,
                         repeatRule = repeatRule,
-                        notes = description,
-                        alreadyImported = false,
+                        notes = normalizedNotes,
+                        alreadyImported = isSameAsImported ||
+                            (matchedExisting == null && duplicateExisting != null),
+                        existingEventId = matchedExisting?.id?.takeIf { !isSameAsImported },
                         isCelebration = category == EventCategory.BIRTHDAY ||
                             category == EventCategory.ANNIVERSARY ||
-                            calendarName.contains("birthday", ignoreCase = true)
+                            calendarName.contains("birthday", ignoreCase = true) ||
+                            calendarName.contains("anniversary", ignoreCase = true)
                     )
                 }
             }
 
             earliestByEventId.values
-                .map { candidate ->
-                    val alreadyImported = eventRepository.findDuplicate(
-                        title = candidate.title,
-                        date = candidate.startMillis,
-                        category = candidate.category
-                    ) != null
-                    candidate.copy(alreadyImported = alreadyImported)
-                }
                 .sortedWith(
                     compareBy<CalendarEventCandidate> { it.alreadyImported }
                         .thenBy { it.startMillis }
@@ -244,75 +274,80 @@ class CalendarImporter @Inject constructor(
         withContext(Dispatchers.IO) {
             runCatching {
                 val eligible = candidates.filter { !it.alreadyImported && it.title.isNotBlank() }
-                if (eligible.isEmpty()) {
-                    return@runCatching emptyList()
-                }
+                if (eligible.isEmpty()) return@runCatching emptyList()
 
                 val defaultHours = settingsDataStore.defaultReminderHours.first()
                 val defaultReminderType = ReminderType.fromHours(defaultHours)
-
+                val existingEvents = eventRepository.getAllEventsOnce()
+                val existingById = existingEvents.associateBy { it.id }
+                val knownDuplicateKeys = existingEvents.mapTo(mutableSetOf()) {
+                    EventDuplicateKey.create(it.title, it.category, it.date)
+                }
                 val newEvents = mutableListOf<Event>()
+                val updatedEvents = mutableListOf<Event>()
+
                 for (candidate in eligible) {
-                    val existing = eventRepository.findDuplicate(
-                        title = candidate.title,
-                        date = candidate.startMillis,
-                        category = candidate.category
-                    )
-                    if (existing != null) continue
-
-                    val candidateDate = EventDateUtils.toLocalDate(candidate.startMillis)
-                    val duplicateInBatch = newEvents.any { accepted ->
-                        if (!accepted.title.trim().equals(candidate.title.trim(), ignoreCase = true) ||
-                            accepted.category != candidate.category
-                        ) {
-                            false
-                        } else {
-                            val acceptedDate = EventDateUtils.toLocalDate(accepted.date)
-                            if (EventDateUtils.isAnnualRecurring(candidate.category) &&
-                                EventDateUtils.isAnnualRecurring(accepted.category)
-                            ) {
-                                acceptedDate.month == candidateDate.month &&
-                                    acceptedDate.dayOfMonth == candidateDate.dayOfMonth
-                            } else {
-                                acceptedDate == candidateDate
-                            }
-                        }
+                    val noteText = candidate.notes.trim().ifBlank {
+                        if (candidate.calendarName.isNotBlank()) "Imported from ${candidate.calendarName}"
+                        else "Imported from calendar"
                     }
-                    if (!duplicateInBatch) {
-                        val noteText = candidate.notes.trim().ifBlank {
-                            if (candidate.calendarName.isNotBlank()) {
-                                "Imported from ${candidate.calendarName}"
-                            } else {
-                                "Imported from calendar"
-                            }
-                        }
-                        newEvents.add(
-                            Event(
-                                title = candidate.title.trim(),
-                                category = candidate.category,
-                                date = candidate.startMillis,
-                                notes = noteText,
-                                isFavorite = false,
-                                reminderType = defaultReminderType,
-                                source = "calendar",
-                                repeatRule = candidate.repeatRule
-                            )
+                    val existing = candidate.existingEventId?.let { existingById[it] }
+                    if (existing != null) {
+                        val updated = existing.copy(
+                            title = candidate.title.trim(),
+                            category = candidate.category,
+                            date = candidate.startMillis,
+                            notes = noteText,
+                            source = "calendar",
+                            repeatRule = candidate.repeatRule,
+                            sourceCalendarId = candidate.calendarId,
+                            sourceCalendarEventId = candidate.calendarEventId
                         )
+                        if (updated != existing) {
+                            eventRepository.updateEvent(updated)
+                            updatedEvents.add(updated)
+                        }
+                        knownDuplicateKeys.add(
+                            EventDuplicateKey.create(candidate.title, candidate.category, candidate.startMillis)
+                        )
+                        continue
                     }
+
+                    val duplicateKey = EventDuplicateKey.create(
+                        candidate.title,
+                        candidate.category,
+                        candidate.startMillis
+                    )
+                    if (!knownDuplicateKeys.add(duplicateKey)) continue
+                    newEvents.add(
+                        Event(
+                            title = candidate.title.trim(),
+                            category = candidate.category,
+                            date = candidate.startMillis,
+                            notes = noteText,
+                            isFavorite = false,
+                            reminderType = defaultReminderType,
+                            source = "calendar",
+                            repeatRule = candidate.repeatRule,
+                            sourceCalendarId = candidate.calendarId,
+                            sourceCalendarEventId = candidate.calendarEventId
+                        )
+                    )
                 }
 
-                if (newEvents.isEmpty()) {
-                    return@runCatching emptyList()
+                val insertedEvents = if (newEvents.isEmpty()) {
+                    emptyList()
+                } else {
+                    val insertedIds = eventRepository.insertEvents(newEvents)
+                    newEvents.zip(insertedIds) { event, id -> event.copy(id = id) }
                 }
-
-                val insertedIds = eventRepository.insertEvents(newEvents)
-                val insertedEvents = newEvents.zip(insertedIds) { event, id -> event.copy(id = id) }
-
-                reminderScheduler.rescheduleAll(insertedEvents)
-                countdownNotificationManager.refreshCountdowns()
-                EventWidget.updateAllWidgets(context)
-
-                insertedEvents
+                val changedEvents = insertedEvents + updatedEvents
+                if (changedEvents.isNotEmpty()) {
+                    reminderScheduler.rescheduleAll(changedEvents)
+                    countdownNotificationManager.refreshCountdowns()
+                    EventWidget.updateAllWidgets(context)
+                }
+                changedEvents
             }
         }
 
@@ -374,26 +409,6 @@ class CalendarImporter @Inject constructor(
             compareByDescending<DeviceCalendar> { it.isPrimary }
                 .thenBy { it.displayName.lowercase(Locale.US) }
         )
-    }
-
-    private fun classifyEvent(title: String, rrule: String): Pair<EventCategory, RepeatRule> {
-        val lowerTitle = title.lowercase(Locale.US)
-
-        val category = when {
-            lowerTitle.contains("birthday") -> EventCategory.BIRTHDAY
-            lowerTitle.contains("anniversary") -> EventCategory.ANNIVERSARY
-            else -> EventCategory.OTHER
-        }
-
-        // Birthdays/anniversaries always repeat yearly. Otherwise map only the RRULEs RepeatRule can
-        // represent exactly (see RRuleMapper); anything else imports as a one-time event.
-        val repeatRule = if (category == EventCategory.BIRTHDAY || category == EventCategory.ANNIVERSARY) {
-            RepeatRule.YEARLY
-        } else {
-            RRuleMapper.map(rrule)
-        }
-
-        return category to repeatRule
     }
 
     companion object {

@@ -13,8 +13,8 @@ android {
         applicationId = "com.eventstracker"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -38,11 +38,10 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            // Optimized build for daily use: R8 + resource shrinking make Compose much faster than
-            // the debuggable build. Signed with the same fixed key so it installs over debug builds.
+            // Production releases must be signed with a private release key outside this repository.
+            // Without a configured release signing identity, Gradle produces an unsigned release APK.
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -136,4 +135,9 @@ dependencies {
     // Unit Tests
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
+
+    // Room migration verification (instrumented database test only; no UI tests).
+    androidTestImplementation("androidx.test:runner:1.5.2")
+    androidTestImplementation("androidx.test.ext:junit:1.1.5")
+    androidTestImplementation("androidx.room:room-testing:2.6.1")
 }

@@ -12,10 +12,8 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import java.time.Instant
-import java.time.LocalDateTime
 import java.time.ZoneId
-import java.time.ZoneOffset
+import com.eventstracker.domain.util.LegacyEventDateMigration
 import javax.inject.Singleton
 
 @Module
@@ -48,8 +46,8 @@ object DatabaseModule {
 
     /**
      * Event dates changed meaning from absolute instants to FLOATING local date-times (the wall clock
-     * encoded as epoch millis at UTC). Existing rows are converted using the device's current zone,
-     * which is the zone they were originally interpreted in. No schema change.
+     * encoded as epoch millis at UTC). The old schema did not store the original timezone, so this
+     * one-time migration uses the device timezone available at upgrade time as a best-effort assumption.
      */
     val MIGRATION_3_4 = object : Migration(3, 4) {
         override fun migrate(db: SupportSQLiteDatabase) {
@@ -59,9 +57,7 @@ object DatabaseModule {
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(0)
                     val date = cursor.getLong(1)
-                    val floating = LocalDateTime.ofInstant(Instant.ofEpochMilli(date), zone)
-                        .toInstant(ZoneOffset.UTC)
-                        .toEpochMilli()
+                    val floating = LegacyEventDateMigration.toFloatingMillis(date, zone)
                     updates.add(id to floating)
                 }
             }
@@ -78,6 +74,18 @@ object DatabaseModule {
         }
     }
 
+    /** Stable device-calendar identifiers; null for manual, contact and legacy events. */
+    val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE events ADD COLUMN sourceCalendarId INTEGER")
+            db.execSQL("ALTER TABLE events ADD COLUMN sourceCalendarEventId INTEGER")
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS index_events_sourceCalendarId_sourceCalendarEventId " +
+                    "ON events (sourceCalendarId, sourceCalendarEventId)"
+            )
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): RemindlyDatabase {
@@ -86,7 +94,7 @@ object DatabaseModule {
             RemindlyDatabase::class.java,
             RemindlyDatabase.DATABASE_NAME
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
     }
 

@@ -25,9 +25,7 @@ import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.domain.util.TitleMatcher
 import com.eventstracker.ui.permissions.PermissionHelper
-import com.eventstracker.ui.theme.AnniversaryPurple
-import com.eventstracker.ui.theme.BirthdayOrange
-import com.eventstracker.ui.theme.OtherBlue
+import com.eventstracker.ui.theme.categoryColor as resolveCategoryColor
 import com.eventstracker.widgets.EventWidget
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -84,11 +82,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     val rawColor = event?.color?.trim().orEmpty()
                     if (rawColor.isNotEmpty()) Color(android.graphics.Color.parseColor(rawColor))
                     else null
-                }.getOrNull() ?: when (category) {
-                    EventCategory.BIRTHDAY -> BirthdayOrange
-                    EventCategory.ANNIVERSARY -> AnniversaryPurple
-                    EventCategory.OTHER -> OtherBlue
-                }
+                }.getOrNull() ?: resolveCategoryColor(category)
 
                 if (settingsDataStore.notificationsEnabled.first() &&
                     PermissionHelper.hasNotificationPermission(context)

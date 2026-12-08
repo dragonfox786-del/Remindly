@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.AtomicFile
 import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.data.repository.EventRepository
 import com.eventstracker.domain.model.CustomCategory
@@ -13,6 +14,7 @@ import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
 import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.util.BackupValidation
+import com.eventstracker.domain.util.EventDuplicateKey
 import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.notifications.CountdownNotificationManager
 import com.eventstracker.notifications.ReminderScheduler
@@ -40,8 +42,14 @@ class BackupManager @Inject constructor(
     private val countdownNotificationManager: CountdownNotificationManager
 ) {
 
-    /** Result of a restore: [imported] new events, [skipped] invalid events ignored, [duplicates] already present. */
-    data class ImportSummary(val imported: Int, val skipped: Int, val duplicates: Int)
+    /** A restore reports partial preference failures without hiding already committed event data. */
+    data class ImportSummary(
+        val imported: Int,
+        val skipped: Int,
+        val duplicates: Int,
+        val settingsRestored: Boolean = true,
+        val warning: String? = null
+    )
 
     companion object {
         private const val BACKUP_VERSION = 3
@@ -161,15 +169,27 @@ class BackupManager @Inject constructor(
     suspend fun exportAutoBackup(): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val jsonString = exportEventsToJson()
-            val backupDir = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
-                ?: File(context.filesDir, "backups")
+            // Keep the rotating automatic copy in app-private internal storage. This is a same-device
+            // safety net; users use Export Backup for a portable JSON file in Downloads.
+            val backupDir = File(context.filesDir, "backups")
             if (!backupDir.exists() && !backupDir.mkdirs()) {
-                throw IllegalStateException("Failed to create auto-backup directory")
+                throw IllegalStateException("Failed to create private auto-backup directory")
             }
-            val outFile = File(backupDir, AUTO_BACKUP_FILE_NAME)
-            outFile.writeText(jsonString, Charsets.UTF_8)
+            val atomicFile = AtomicFile(File(backupDir, AUTO_BACKUP_FILE_NAME))
+            var stream: java.io.FileOutputStream? = null
+            try {
+                stream = atomicFile.startWrite()
+                stream.write(jsonString.toByteArray(Charsets.UTF_8))
+                stream.flush()
+                stream.fd.sync()
+                atomicFile.finishWrite(stream)
+                stream = null
+            } catch (error: Exception) {
+                stream?.let { atomicFile.failWrite(it) }
+                throw error
+            }
             settingsDataStore.setLastBackupTimestamp(System.currentTimeMillis())
-            outFile.absolutePath
+            atomicFile.baseFile.absolutePath
         }
     }
 
@@ -194,6 +214,13 @@ class BackupManager @Inject constructor(
                 else -> throw IllegalArgumentException("Invalid backup JSON format")
             }
 
+            rootObject?.let { root ->
+                val backupVersion = root.optInt("version", 1)
+                require(backupVersion in 1..BACKUP_VERSION) {
+                    "Unsupported backup version: $backupVersion"
+                }
+            }
+
             // Backups without the marker (old format / bare arrays) hold absolute instants; convert them to
             // floating dates using this device's current zone (same formula as the DB migration).
             val isFloating = rootObject?.optString(DATE_ENCODING_KEY, "") == DATE_ENCODING_FLOATING_UTC
@@ -216,43 +243,34 @@ class BackupManager @Inject constructor(
                 throw IllegalArgumentException("No valid events found in backup ($skipped skipped)")
             }
 
+            val knownDuplicateKeys = eventRepository.getAllEventsOnce().mapTo(mutableSetOf()) {
+                EventDuplicateKey.create(it.title, it.category, it.date)
+            }
             val newEvents = mutableListOf<Event>()
+            var duplicates = 0
             for (event in parsedEvents) {
-                val existingInDb = eventRepository.findDuplicate(event.title, event.date, event.category)
-                if (existingInDb != null) continue
-
-                val candidateDate = EventDateUtils.toLocalDate(event.date)
-                val duplicateInBatch = newEvents.any { accepted ->
-                    if (!accepted.title.trim().equals(event.title.trim(), ignoreCase = true) ||
-                        accepted.category != event.category
-                    ) {
-                        false
-                    } else {
-                        val acceptedDate = EventDateUtils.toLocalDate(accepted.date)
-                        if (EventDateUtils.isAnnualRecurring(event.category) &&
-                            EventDateUtils.isAnnualRecurring(accepted.category)
-                        ) {
-                            acceptedDate.month == candidateDate.month &&
-                                acceptedDate.dayOfMonth == candidateDate.dayOfMonth
-                        } else {
-                            acceptedDate == candidateDate
-                        }
-                    }
-                }
-                if (!duplicateInBatch) {
+                val key = EventDuplicateKey.create(event.title, event.category, event.date)
+                if (!knownDuplicateKeys.add(key)) {
+                    duplicates++
+                } else {
                     newEvents.add(event)
                 }
             }
 
-            if (newEvents.isNotEmpty()) {
-                eventRepository.insertEvents(newEvents)
-            }
+            val categories = rootObject?.let(::parseCustomCategories).orEmpty()
+            // Room records and categories commit or roll back together. No "failed" result can now
+            // leave only half the database portion of a restore written.
+            eventRepository.importSnapshot(newEvents, categories)
 
-            // Categories and settings are applied only after the events parsed and were stored, so a
-            // failed restore leaves them untouched.
+            var settingsRestored = true
+            var warning: String? = null
             rootObject?.let { root ->
-                restoreCustomCategoriesIfPresent(root)
-                restoreSettingsIfPresent(root)
+                try {
+                    restoreSettingsIfPresent(root)
+                } catch (error: Exception) {
+                    settingsRestored = false
+                    warning = "Events and categories were restored, but some settings could not be restored: ${error.message ?: "storage error"}"
+                }
             }
 
             // Settings (e.g. notifications) may have changed, so reschedule everything (idempotent).
@@ -264,7 +282,9 @@ class BackupManager @Inject constructor(
             ImportSummary(
                 imported = newEvents.size,
                 skipped = skipped,
-                duplicates = parsedEvents.size - newEvents.size
+                duplicates = duplicates,
+                settingsRestored = settingsRestored,
+                warning = warning
             )
         }
     }
@@ -309,31 +329,25 @@ class BackupManager @Inject constructor(
         )
     }
 
-    private suspend fun restoreCustomCategoriesIfPresent(root: JSONObject) {
-        if (!root.has("customCategories") || root.isNull("customCategories")) return
-        val categoriesArray = root.optJSONArray("customCategories") ?: return
-        val existingNames = eventRepository.getCustomCategoriesOnce()
-            .map { it.name.trim().lowercase(Locale.US) }
-            .toMutableSet()
-
+    private fun parseCustomCategories(root: JSONObject): List<CustomCategory> {
+        val categoriesArray = root.optJSONArray("customCategories") ?: return emptyList()
+        val parsed = mutableListOf<CustomCategory>()
+        val names = mutableSetOf<String>()
         for (i in 0 until categoriesArray.length()) {
             val catObj = categoriesArray.optJSONObject(i) ?: continue
-            val name = catObj.safeString("name").trim()
+            val name = catObj.safeString("name").trim().take(80)
             if (name.isBlank()) continue
             val normalizedName = name.lowercase(Locale.US)
-            if (existingNames.contains(normalizedName)) continue
-
-            val icon = catObj.safeString("icon", "")
-            val colorHex = catObj.safeString("colorHex", "")
-            eventRepository.insertCustomCategory(
+            if (!names.add(normalizedName)) continue
+            parsed.add(
                 CustomCategory(
                     name = name,
-                    icon = icon,
-                    colorHex = colorHex
+                    icon = catObj.safeString("icon").take(16),
+                    colorHex = catObj.safeString("colorHex").take(16)
                 )
             )
-            existingNames.add(normalizedName)
         }
+        return parsed
     }
 
     private suspend fun restoreSettingsIfPresent(root: JSONObject) {

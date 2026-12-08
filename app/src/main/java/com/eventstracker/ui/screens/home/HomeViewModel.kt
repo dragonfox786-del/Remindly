@@ -156,7 +156,8 @@ class HomeViewModel @Inject constructor(
 
                 val favoriteHighlights = allEvents
                     .filter { event ->
-                        event.isFavorite && !EventDateUtils.nextOccurrenceDate(event, today, zoneId).isBefore(today)
+                        val occurrence = EventDateUtils.nextOccurrenceDate(event, today, zoneId)
+                        event.isFavorite && !occurrence.isBefore(startDate) && !occurrence.isAfter(endDate)
                     }
                     .sortedWith(
                         compareBy<Event> { EventDateUtils.nextOccurrenceDate(it, today, zoneId) }

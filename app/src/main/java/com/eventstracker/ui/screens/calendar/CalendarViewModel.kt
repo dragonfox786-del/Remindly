@@ -13,7 +13,9 @@ import com.eventstracker.notifications.ReminderScheduler
 import com.eventstracker.widgets.EventWidget
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -56,20 +58,19 @@ class CalendarViewModel @Inject constructor(
             .thenBy { it.date }
             .thenBy { it.title.lowercase() }
 
-        val eventsByDay = buildMap {
+        // Build the month index once, then reuse it for the selected-day list. This keeps
+        // recurrence expansion and sorting off the UI thread and avoids filtering/sorting twice.
+        val mutableEventsByDay = mutableMapOf<Int, MutableList<Event>>()
+        for (event in allEvents) {
             for (day in 1..daysInMonth) {
                 val date = month.atDay(day)
-                val dayEvents = allEvents
-                    .filter { event -> EventDateUtils.occursOnDate(event, date) }
-                    .sortedWith(comparator)
-                if (dayEvents.isNotEmpty()) {
-                    put(day, dayEvents)
+                if (EventDateUtils.occursOnDate(event, date)) {
+                    mutableEventsByDay.getOrPut(day) { mutableListOf() }.add(event)
                 }
             }
         }
-        val selectedDateEvents = allEvents
-            .filter { event -> EventDateUtils.occursOnDate(event, selectedDate) }
-            .sortedWith(comparator)
+        val eventsByDay = mutableEventsByDay.mapValues { (_, events) -> events.sortedWith(comparator) }
+        val selectedDateEvents = eventsByDay[selectedDate.dayOfMonth].orEmpty()
 
         CalendarUiState(
             selectedMonth = month,
@@ -79,7 +80,7 @@ class CalendarViewModel @Inject constructor(
             mondayFirst = mondayFirst,
             isLoading = false
         )
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = CalendarUiState()

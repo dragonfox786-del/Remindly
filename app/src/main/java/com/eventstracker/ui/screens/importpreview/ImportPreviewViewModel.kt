@@ -115,9 +115,14 @@ data class ImportPreviewUiState(
             ImportSource.CALENDAR -> scopedCalendarCandidates.size
         }
 
-    /** Contact candidates that update an existing event (add phone/birth year) rather than insert. */
+    /** Candidates that reconcile an existing event instead of inserting another copy. */
     val updateCount: Int
-        get() = if (source == ImportSource.CONTACTS) contactCandidates.count { it.isUpdate } else 0
+        get() = when (source) {
+            ImportSource.CONTACTS -> contactCandidates.count { it.isUpdate }
+            ImportSource.CALENDAR -> scopedCalendarCandidates.count {
+                it.existingEventId != null && !it.alreadyImported
+            }
+        }
 
     val canSelectAllVisible: Boolean
         get() = when (source) {
@@ -436,14 +441,21 @@ class ImportPreviewViewModel @Inject constructor(
                             isImporting = false,
                             calendarCandidates = current.calendarCandidates.map { candidate ->
                                 if (candidate.calendarEventId in importedIds) {
-                                    candidate.copy(alreadyImported = true)
+                                    candidate.copy(alreadyImported = true, existingEventId = null)
                                 } else {
                                     candidate
                                 }
                             },
                             selectedCalendarEventIds = current.selectedCalendarEventIds - importedIds,
                             snackbarMessage = if (count > 0) {
-                                "Imported $count event${if (count == 1) "" else "s"} from calendar"
+                                val updatedCount = selected.count { it.existingEventId != null }
+                                val insertedCount = (count - updatedCount).coerceAtLeast(0)
+                                when {
+                                    updatedCount > 0 && insertedCount > 0 ->
+                                        "Imported $insertedCount and updated $updatedCount calendar events"
+                                    updatedCount > 0 -> "Updated $updatedCount imported calendar event${if (updatedCount == 1) "" else "s"}"
+                                    else -> "Imported $insertedCount event${if (insertedCount == 1) "" else "s"} from calendar"
+                                }
                             } else {
                                 "Selected events were already imported"
                             },

@@ -6,7 +6,7 @@ import androidx.room.TypeConverters
 
 @Database(
     entities = [EventEntity::class, CustomCategoryEntity::class],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 @TypeConverters(EventConverters::class)

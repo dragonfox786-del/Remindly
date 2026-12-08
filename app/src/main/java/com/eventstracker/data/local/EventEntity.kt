@@ -13,7 +13,8 @@ import com.eventstracker.domain.model.RepeatRule
     indices = [
         Index(value = ["date"]),
         Index(value = ["isFavorite"]),
-        Index(value = ["title", "date"])
+        Index(value = ["title", "date"]),
+        Index(value = ["sourceCalendarId", "sourceCalendarEventId"], unique = true)
     ]
 )
 data class EventEntity(
@@ -33,7 +34,9 @@ data class EventEntity(
     val repeatRule: String = "YEARLY",
     val customCategoryName: String = "",
     val contactPhone: String = "",
-    val birthYear: Int? = null
+    val birthYear: Int? = null,
+    val sourceCalendarId: Long? = null,
+    val sourceCalendarEventId: Long? = null
 ) {
     fun toDomain(): Event {
         val resolvedCategory = EventCategory.fromString(category)
@@ -57,7 +60,9 @@ data class EventEntity(
             repeatRule = resolvedRepeatRule,
             customCategoryName = customCategoryName,
             contactPhone = contactPhone,
-            birthYear = birthYear
+            birthYear = birthYear,
+            sourceCalendarId = sourceCalendarId,
+            sourceCalendarEventId = sourceCalendarEventId
         )
     }
 
@@ -77,7 +82,9 @@ data class EventEntity(
             repeatRule = event.repeatRule.name,
             customCategoryName = event.customCategoryName,
             contactPhone = event.contactPhone,
-            birthYear = event.birthYear
+            birthYear = event.birthYear,
+            sourceCalendarId = event.sourceCalendarId,
+            sourceCalendarEventId = event.sourceCalendarEventId
         )
     }
 }

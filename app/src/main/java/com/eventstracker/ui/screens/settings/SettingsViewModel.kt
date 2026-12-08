@@ -358,11 +358,17 @@ class SettingsViewModel @Inject constructor(
         val json = pendingImportJson?.takeIf { it.isNotBlank() } ?: return
         dismissImportDialog()
         viewModelScope.launch {
-            val result = backupManager.importEventsFromJson(json)
+            val result = backupManager.importEventsFromJsonDetailed(json)
             result.fold(
-                onSuccess = { count ->
+                onSuccess = { summary ->
                     countdownNotificationManager.refreshCountdowns()
-                    _messages.send("Imported $count events")
+                    val summaryText = buildString {
+                        append("Imported ${summary.imported} events")
+                        if (summary.duplicates > 0) append(" • ${summary.duplicates} duplicates")
+                        if (summary.skipped > 0) append(" • ${summary.skipped} invalid entries skipped")
+                        summary.warning?.let { append(" • $it") }
+                    }
+                    _messages.send(summaryText)
                 },
                 onFailure = { error -> _messages.send("Import failed: ${error.message}") }
             )

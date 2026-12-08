@@ -39,6 +39,7 @@ import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.data.repository.EventRepository
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.ui.theme.categoryColor
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -140,25 +141,26 @@ class EventWidget : GlanceAppWidget() {
         zoneId: ZoneId
     ) {
         val size = LocalSize.current
+        // Widget surfaces mirror the app's pastel light/dark system instead of a fixed purple.
         val widgetBackground = DayNightColorProvider(
-            day = Color(0xFF6750A4),
-            night = Color(0xFF6750A4)
+            day = Color(0xFFF8F6FC),
+            night = Color(0xFF17151F)
         )
         val cardBackground = DayNightColorProvider(
-            day = Color(0x22FFFFFF),
-            night = Color(0x22FFFFFF)
+            day = Color(0xFFEAE6F3),
+            night = Color(0xFF2B2435)
         )
         val whiteColor = DayNightColorProvider(
-            day = Color.White,
-            night = Color.White
+            day = Color(0xFF292535),
+            night = Color(0xFFF5F1FA)
         )
         val secondaryWhiteColor = DayNightColorProvider(
-            day = Color(0xFFEADDFF),
-            night = Color(0xFFEADDFF)
+            day = Color(0xFF625D70),
+            night = Color(0xFFD0C7DB)
         )
         val goldColor = DayNightColorProvider(
-            day = Color(0xFFFFD700),
-            night = Color(0xFFFFD700)
+            day = Color(0xFF526516),
+            night = Color(0xFFCCFE82)
         )
 
         when {
@@ -356,7 +358,7 @@ class EventWidget : GlanceAppWidget() {
                             text = EventDateUtils.getCountdownText(event, today, zoneId),
                             style = TextStyle(
                                 fontSize = 12.sp,
-                                color = if (event.isFavorite) goldColor else secondaryWhiteColor
+                                color = if (event.isFavorite) goldColor else eventAccentColor(event)
                             ),
                             maxLines = 1
                         )
@@ -455,7 +457,7 @@ class EventWidget : GlanceAppWidget() {
                                 text = "⏳ ${EventDateUtils.getDetailedCountdownText(event, nowMillis, zoneId)}",
                                 style = TextStyle(
                                     fontSize = 11.sp,
-                                    color = secondaryWhiteColor
+                                    color = eventAccentColor(event)
                                 ),
                                 maxLines = 1
                             )
@@ -466,6 +468,11 @@ class EventWidget : GlanceAppWidget() {
             }
         }
     }
+
+    private fun eventAccentColor(event: Event): ColorProvider = DayNightColorProvider(
+        day = categoryColor(event.category, darkTheme = false),
+        night = categoryColor(event.category, darkTheme = true)
+    )
 
     private fun openEventAction(context: Context, eventId: Long): Action {
         val intent = Intent(context, MainActivity::class.java).apply {

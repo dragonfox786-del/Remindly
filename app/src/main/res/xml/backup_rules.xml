@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and lower Auto Backup. The Room database (and settings) are backed up; JSON auto-backup
-     files in external storage and device-specific reminder state are not. -->
+<!-- Android 11 and lower: exclude every app-data domain from system backup. -->
 <full-backup-content>
+    <exclude domain="root" path="." />
+    <exclude domain="file" path="." />
+    <exclude domain="database" path="." />
+    <exclude domain="sharedpref" path="." />
     <exclude domain="external" path="." />
-    <exclude domain="file" path="backups" />
-    <exclude domain="sharedpref" path="remindly_reminder_state.xml" />
-    <exclude domain="sharedpref" path="remindly_countdown_prefs.xml" />
-    <exclude domain="sharedpref" path="remindly_app_lock.xml" />
 </full-backup-content>
