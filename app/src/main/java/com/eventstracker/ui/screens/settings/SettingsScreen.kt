@@ -117,6 +117,12 @@ import com.eventstracker.ui.navigation.Screen
 import com.eventstracker.ui.permissions.PermissionHelper
 import com.eventstracker.ui.theme.EVENT_PRESET_COLORS
 import com.eventstracker.ui.theme.pastelTileColor
+import com.eventstracker.ui.theme.PastelBlush
+import com.eventstracker.ui.theme.PastelInk
+import com.eventstracker.ui.theme.PastelLavender
+import com.eventstracker.ui.theme.PastelLime
+import com.eventstracker.ui.theme.PastelMist
+import com.eventstracker.ui.theme.PastelSky
 import com.eventstracker.ui.theme.EVENT_PRESET_ICONS
 import com.eventstracker.ui.theme.parseHexColor
 import kotlinx.coroutines.launch
@@ -533,6 +539,7 @@ fun SettingsScreen(
                         pair.forEach { tile ->
                             QuickToggleTile(
                                 tile = tile,
+                                accent = QuickTileAccents[quickTiles.indexOf(tile) % QuickTileAccents.size],
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -1058,6 +1065,9 @@ private fun GroupSurface(content: @Composable () -> Unit) {
     }
 }
 
+/** ON-state fills: the full pastel family, bright in both themes, always with dark ink. */
+private val QuickTileAccents = listOf(PastelLavender, PastelLime, PastelSky, PastelBlush, PastelMist)
+
 private class QuickToggle(
     val icon: ImageVector,
     val title: String,
@@ -1068,6 +1078,7 @@ private class QuickToggle(
 @Composable
 private fun QuickToggleTile(
     tile: QuickToggle,
+    accent: Color,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -1078,19 +1089,11 @@ private fun QuickToggleTile(
         label = "quickTileScale"
     )
     val container by animateColorAsState(
-        targetValue = if (tile.checked) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        },
+        targetValue = if (tile.checked) accent else MaterialTheme.colorScheme.surfaceVariant,
         label = "quickTileContainer"
     )
     val content by animateColorAsState(
-        targetValue = if (tile.checked) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
+        targetValue = if (tile.checked) PastelInk else MaterialTheme.colorScheme.onSurfaceVariant,
         label = "quickTileContent"
     )
     val shape = RoundedCornerShape(24.dp)

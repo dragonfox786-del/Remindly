@@ -80,6 +80,16 @@ class ScallopShape(
 }
 
 /**
+ * Decorative pastel wash for [OrganicBlob]s: full [lightAlpha] on light surfaces,
+ * about a third of it on dark ones so blobs read as soft texture, not paint.
+ */
+@Composable
+fun pastelWash(color: Color, lightAlpha: Float): Color {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return color.copy(alpha = if (dark) lightAlpha * 0.35f else lightAlpha)
+}
+
+/**
  * Soft organic blob surface for decorative areas and tiles. Vector-only,
  * reuses the gentle lobed [BlobShape] from Expressive.kt.
  */

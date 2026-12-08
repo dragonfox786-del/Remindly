@@ -87,6 +87,7 @@ import com.eventstracker.ui.components.EventCard
 import com.eventstracker.ui.components.HeaderIconButton
 import com.eventstracker.ui.components.MetaPill
 import com.eventstracker.ui.components.OrganicBlob
+import com.eventstracker.ui.components.pastelWash
 import com.eventstracker.ui.components.PageHeader
 import com.eventstracker.ui.components.SectionHeading
 import com.eventstracker.ui.components.TimeFilterChips
@@ -396,21 +397,21 @@ private fun UpcomingMomentsHero(
                     .align(Alignment.TopEnd)
                     .padding(end = 24.dp)
                     .size(132.dp),
-                color = PastelSky.copy(alpha = 0.55f)
+                color = pastelWash(PastelSky, 0.55f)
             )
             OrganicBlob(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 84.dp, bottom = 14.dp)
                     .size(66.dp),
-                color = PastelLime.copy(alpha = 0.45f)
+                color = pastelWash(PastelLime, 0.45f)
             )
             OrganicBlob(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 12.dp, bottom = 8.dp)
                     .size(44.dp),
-                color = PastelBlush.copy(alpha = 0.5f)
+                color = pastelWash(PastelBlush, 0.5f)
             )
 
             if (pages.isEmpty()) {

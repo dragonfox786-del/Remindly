@@ -63,6 +63,7 @@ import com.eventstracker.ui.components.EventCard
 import com.eventstracker.ui.components.staggeredAppear
 import com.eventstracker.ui.components.MetaPill
 import com.eventstracker.ui.components.OrganicBlob
+import com.eventstracker.ui.components.pastelWash
 import com.eventstracker.ui.components.PageHeader
 import com.eventstracker.ui.components.ScallopBadge
 import com.eventstracker.ui.components.SectionHeading
@@ -379,14 +380,14 @@ private fun FavoriteSpotlightCard(
                     .align(Alignment.TopEnd)
                     .padding(end = 26.dp, top = 18.dp)
                     .size(118.dp),
-                color = PastelBlush.copy(alpha = 0.55f)
+                color = pastelWash(PastelBlush, 0.55f)
             )
             OrganicBlob(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 70.dp, bottom = 10.dp)
                     .size(52.dp),
-                color = PastelLime.copy(alpha = 0.4f)
+                color = pastelWash(PastelLime, 0.4f)
             )
 
             Column(
