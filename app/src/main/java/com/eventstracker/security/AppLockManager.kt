@@ -17,6 +17,8 @@ import javax.inject.Singleton
 data class AppLockConfig(
     val enabled: Boolean = false,
     val biometricEnabled: Boolean = false,
+    /** Accept the phone's own screen lock (PIN / pattern / password) in the system prompt. */
+    val deviceCredentialEnabled: Boolean = false,
     val autoLockMs: Long = 0L,
     val pinLength: Int = 0
 )
@@ -78,6 +80,7 @@ class AppLockManager @Inject constructor(
         prefs.edit()
             .putBoolean(KEY_ENABLED, true)
             .putBoolean(KEY_BIOMETRIC, false)
+            .putBoolean(KEY_DEVICE_CREDENTIAL, false)
             .apply()
         resetFailures()
         refresh()
@@ -99,6 +102,11 @@ class AppLockManager @Inject constructor(
 
     fun setBiometricEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_BIOMETRIC, enabled).apply()
+        refresh()
+    }
+
+    fun setDeviceCredentialEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DEVICE_CREDENTIAL, enabled).apply()
         refresh()
     }
 
@@ -166,6 +174,7 @@ class AppLockManager @Inject constructor(
     private fun readConfig() = AppLockConfig(
         enabled = prefs.getBoolean(KEY_ENABLED, false) && prefs.contains(KEY_HASH),
         biometricEnabled = prefs.getBoolean(KEY_BIOMETRIC, false),
+        deviceCredentialEnabled = prefs.getBoolean(KEY_DEVICE_CREDENTIAL, false),
         autoLockMs = prefs.getLong(KEY_AUTO_LOCK_MS, 0L),
         pinLength = prefs.getInt(KEY_PIN_LENGTH, 0)
     )
@@ -178,6 +187,7 @@ class AppLockManager @Inject constructor(
 
         private const val KEY_ENABLED = "enabled"
         private const val KEY_BIOMETRIC = "biometric"
+        private const val KEY_DEVICE_CREDENTIAL = "device_credential"
         private const val KEY_AUTO_LOCK_MS = "auto_lock_ms"
         private const val KEY_SALT = "salt"
         private const val KEY_HASH = "hash"

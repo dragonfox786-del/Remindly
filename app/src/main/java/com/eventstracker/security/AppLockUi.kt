@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockClock
 import androidx.compose.material.icons.filled.Password
+import androidx.compose.material.icons.filled.PhonelinkLock
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,7 +37,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -49,6 +52,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -123,7 +129,8 @@ fun AppLockHost(controller: AppLockController, content: @Composable () -> Unit) 
 @Composable
 private fun LockScreen(controller: AppLockController) {
     val config by controller.manager.config.collectAsState()
-    val showBiometric = config.biometricEnabled && controller.biometricAvailable()
+    // Re-checked on every config change so the button matches what's turned on.
+    val showBiometric = remember(config) { controller.systemUnlockAvailable() }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(
@@ -174,7 +181,7 @@ private fun LockScreen(controller: AppLockController) {
                     ) {
                         Icon(Icons.Default.Fingerprint, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
-                        Text("Use fingerprint / face")
+                        Text(controller.systemUnlockLabel())
                     }
                 }
             }
@@ -363,9 +370,24 @@ fun AppLockSettingsSection(onMessage: (String) -> Unit) {
     val controller = LocalAppLock.current ?: return
     val manager = controller.manager
     val config by manager.config.collectAsState()
-    val biometricAvailable = controller.biometricAvailable()
+
+    // Coming back from phone settings (fingerprint / screen lock added) must refresh availability.
+    var resumeTick by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val biometricStatus = remember(resumeTick, config) { controller.biometricStatus() }
+    val biometricAvailable = biometricStatus == BiometricStatus.AVAILABLE
+    val credentialSupported = controller.deviceCredentialSupported()
+    val credentialAvailable = remember(resumeTick, config) { controller.deviceCredentialAvailable() }
 
     var showSetPin by remember { mutableStateOf(false) }
+    var showBiometricOffer by remember { mutableStateOf(false) }
     var showChangePin by remember { mutableStateOf(false) }
     var showAutoLock by remember { mutableStateOf(false) }
 
@@ -375,9 +397,32 @@ fun AppLockSettingsSection(onMessage: (String) -> Unit) {
             onDone = { pin ->
                 manager.enable(pin)
                 showSetPin = false
-                onMessage("App lock is on")
+                if (biometricAvailable) showBiometricOffer = true else onMessage("App lock is on")
             },
             onDismiss = { showSetPin = false }
+        )
+    }
+    if (showBiometricOffer) {
+        AlertDialog(
+            onDismissRequest = { showBiometricOffer = false },
+            icon = { Icon(Icons.Default.Fingerprint, contentDescription = null) },
+            title = { Text("Unlock with fingerprint / face?") },
+            text = { Text("Use your phone's fingerprint or face unlock instead of typing the PIN. The PIN keeps working as a backup.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showBiometricOffer = false
+                    controller.confirmBiometricSetup {
+                        manager.setBiometricEnabled(true)
+                        onMessage("Fingerprint / face unlock is on")
+                    }
+                }) { Text("Turn on") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showBiometricOffer = false
+                    onMessage("App lock is on")
+                }) { Text("Not now") }
+            }
         )
     }
     if (showChangePin) {
@@ -446,22 +491,24 @@ fun AppLockSettingsSection(onMessage: (String) -> Unit) {
         )
         if (config.enabled) {
             val toggleBiometric: () -> Unit = {
-                if (config.biometricEnabled) {
-                    controller.authorize("Turn off biometric unlock") { manager.setBiometricEnabled(false) }
-                } else if (biometricAvailable) {
-                    controller.confirmBiometricSetup {
+                when {
+                    config.biometricEnabled ->
+                        controller.authorize("Turn off fingerprint / face unlock") { manager.setBiometricEnabled(false) }
+                    biometricAvailable -> controller.confirmBiometricSetup {
                         manager.setBiometricEnabled(true)
-                        onMessage("Biometric unlock is on")
+                        onMessage("Fingerprint / face unlock is on")
                     }
+                    biometricStatus == BiometricStatus.NOT_ENROLLED -> controller.openBiometricEnrollment()
+                    else -> onMessage("This phone doesn't let apps use fingerprint or face unlock")
                 }
             }
             SettingsItem(
                 icon = Icons.Default.Fingerprint,
                 title = "Unlock with fingerprint / face",
                 subtitle = when {
-                    biometricAvailable -> "PIN still works as a backup"
-                    config.biometricEnabled -> "No biometrics found — using your PIN"
-                    else -> "Set up a fingerprint or face unlock in phone settings first"
+                    biometricAvailable -> "Any fingerprint or face unlock your phone allows apps to use. PIN stays as backup"
+                    biometricStatus == BiometricStatus.NOT_ENROLLED -> "None set up on this phone — tap to add one"
+                    else -> "Not supported on this phone — use the PIN or phone screen lock"
                 },
                 onClick = toggleBiometric,
                 trailing = {
@@ -472,6 +519,36 @@ fun AppLockSettingsSection(onMessage: (String) -> Unit) {
                     )
                 }
             )
+            if (credentialSupported) {
+                val toggleCredential: () -> Unit = {
+                    when {
+                        config.deviceCredentialEnabled ->
+                            controller.authorize("Turn off phone screen lock") { manager.setDeviceCredentialEnabled(false) }
+                        credentialAvailable -> controller.confirmDeviceCredentialSetup {
+                            manager.setDeviceCredentialEnabled(true)
+                            onMessage("Phone screen lock can now unlock Remindly")
+                        }
+                        else -> controller.openScreenLockSettings()
+                    }
+                }
+                SettingsItem(
+                    icon = Icons.Default.PhonelinkLock,
+                    title = "Use phone screen lock",
+                    subtitle = if (credentialAvailable || config.deviceCredentialEnabled) {
+                        "Your phone's PIN, pattern or password also unlocks Remindly"
+                    } else {
+                        "No screen lock on this phone — tap to set one"
+                    },
+                    onClick = toggleCredential,
+                    trailing = {
+                        Switch(
+                            checked = config.deviceCredentialEnabled && credentialAvailable,
+                            enabled = credentialAvailable || config.deviceCredentialEnabled,
+                            onCheckedChange = { toggleCredential() }
+                        )
+                    }
+                )
+            }
             SettingsItem(
                 icon = Icons.Default.Password,
                 title = "Change PIN",
