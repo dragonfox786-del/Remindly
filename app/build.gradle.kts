@@ -57,6 +57,11 @@ android {
         }
     }
 
+    // Room's MigrationTestHelper reads the exported schemas (app/schemas) from test assets.
+    sourceSets {
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
+    }
+
     lint {
         abortOnError = false
         checkReleaseBuilds = false
