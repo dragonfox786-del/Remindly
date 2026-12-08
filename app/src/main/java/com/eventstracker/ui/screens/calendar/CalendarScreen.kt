@@ -63,6 +63,7 @@ import com.eventstracker.ui.components.DockClearance
 import com.eventstracker.ui.components.EmptyState
 import com.eventstracker.ui.components.EventCard
 import com.eventstracker.ui.components.staggeredAppear
+import com.eventstracker.ui.components.CalendarDateIndicator
 import com.eventstracker.ui.components.HeaderIconButton
 import com.eventstracker.ui.components.PageHeader
 import com.eventstracker.ui.components.WishGeneratorDialog
@@ -282,99 +283,21 @@ fun CalendarScreen(
                                 val isSelected = dayDate == uiState.selectedDate
                                 val isToday = dayDate == today
 
-                                val cellBackground = when {
-                                    isSelected -> MaterialTheme.colorScheme.primary
-                                    isToday -> MaterialTheme.colorScheme.primaryContainer
-                                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                                }
-                                val dayNumberColor = when {
-                                    isSelected -> MaterialTheme.colorScheme.onPrimary
-                                    isToday -> MaterialTheme.colorScheme.onPrimaryContainer
-                                    else -> MaterialTheme.colorScheme.onSurface
-                                }
                                 val dayDescription = if (dayEvents.isEmpty()) {
                                     "${dayDate.format(dayDescriptionFormatter)}, no events"
                                 } else {
                                     "${dayDate.format(dayDescriptionFormatter)}, ${dayEvents.size} event${if (dayEvents.size > 1) "s" else ""}"
                                 }
 
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(46.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(cellBackground)
-                                            .then(
-                                                if (isToday && !isSelected) {
-                                                    Modifier.border(
-                                                        width = 1.5.dp,
-                                                        color = MaterialTheme.colorScheme.primary,
-                                                        shape = RoundedCornerShape(16.dp)
-                                                    )
-                                                } else {
-                                                    Modifier
-                                                }
-                                            )
-                                            .clickable { viewModel.selectDate(dayDate) }
-                                            .semantics { contentDescription = dayDescription },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.Center
-                                        ) {
-                                            Text(
-                                                text = day.toString(),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal,
-                                                color = dayNumberColor,
-                                                maxLines = 1
-                                            )
-                                            if (dotColors.isNotEmpty()) {
-                                                Spacer(modifier = Modifier.height(2.dp))
-                                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    dotColors.forEach { dotColor ->
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(5.dp)
-                                                                .clip(CircleShape)
-                                                                .background(
-                                                                    if (isSelected) {
-                                                                        MaterialTheme.colorScheme.onPrimary
-                                                                    } else {
-                                                                        dotColor
-                                                                    }
-                                                                )
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    if (dayEvents.size > 3) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .size(16.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.tertiary),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = if (dayEvents.size > 9) "9+" else dayEvents.size.toString(),
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, lineHeight = 10.sp),
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onTertiary,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
+                                CalendarDateIndicator(
+                                    day = day,
+                                    isSelected = isSelected,
+                                    isToday = isToday,
+                                    dotColors = dotColors,
+                                    eventCount = dayEvents.size,
+                                    onClick = { viewModel.selectDate(dayDate) },
+                                    contentDescription = dayDescription
+                                )
                             }
                         }
                     }

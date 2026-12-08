@@ -90,6 +90,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -111,9 +112,11 @@ import com.eventstracker.ui.components.BottomNavigationBar
 import com.eventstracker.ui.components.DockClearance
 import com.eventstracker.ui.components.EditorialEyebrow
 import com.eventstracker.ui.components.PageHeader
+import com.eventstracker.ui.components.PastelIconTile
 import com.eventstracker.ui.navigation.Screen
 import com.eventstracker.ui.permissions.PermissionHelper
 import com.eventstracker.ui.theme.EVENT_PRESET_COLORS
+import com.eventstracker.ui.theme.pastelTileColor
 import com.eventstracker.ui.theme.EVENT_PRESET_ICONS
 import com.eventstracker.ui.theme.parseHexColor
 import kotlinx.coroutines.launch
@@ -1147,15 +1150,18 @@ fun SettingsItem(
     showChevron: Boolean = false,
     blob: Boolean = false
 ) {
+    // Pastel-organic icon tile: deterministic soft pastel per row title
+    // (deepened tints in dark theme); destructive rows keep the error pair.
+    val isDarkTileTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val tileContainer = if (isDestructive) {
         MaterialTheme.colorScheme.errorContainer
     } else {
-        MaterialTheme.colorScheme.primaryContainer
+        pastelTileColor(title.hashCode(), isDarkTileTheme)
     }
     val tileTint = if (isDestructive) {
         MaterialTheme.colorScheme.onErrorContainer
     } else {
-        MaterialTheme.colorScheme.onPrimaryContainer
+        null
     }
     val titleColor = if (isDestructive) {
         MaterialTheme.colorScheme.error
@@ -1194,20 +1200,12 @@ fun SettingsItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Surface(
-                modifier = Modifier.size(44.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = tileContainer
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = tileTint,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
+            PastelIconTile(
+                icon = icon,
+                containerColor = tileContainer,
+                contentColor = tileTint,
+                size = 44.dp
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,

@@ -5,88 +5,177 @@ import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 
 // ---------------------------------------------------------------------------------------------
-// Editorial warm palette.
+// Pastel-organic palette.
 //
-// Light: warm paper background, warm-white surfaces, deep plum-ink text, restrained violet
-// primary and a warm sand/peach secondary family. Dark: deep plum-charcoal surfaces with the
-// same violet family lifted for contrast. Category accents are muted/warm so cards read as a
-// personal memory book rather than flat Material defaults; custom per-event colors still win
-// via [resolveEventAccentColor].
+// Source strip: indigo #7479F9, lime #CCFE82, blush #FFD8E5, sky #CCE6FB,
+// lavender #E1E1FE, mist #E3E1ED. The pastels are used as soft surfaces/tiles;
+// glyphs, dots and bars use deepened variants of the same families so contrast
+// stays strong on light surfaces, and dark surfaces use deepened tints of the
+// same hues with light accents (never pastel text on a pastel surface).
+// Indigo is the primary CTA accent. Custom per-event colors still win via
+// [resolveEventAccentColor].
 // ---------------------------------------------------------------------------------------------
 
-val BirthdayOrange = Color(0xFFD97732)
-val BirthdayPink = Color(0xFFD95F76)
-val AnniversaryPurple = Color(0xFF8E4A9E)
-val OtherBlue = Color(0xFF4F7FA6)
-val OtherGreen = Color(0xFF639A67)
-val FavoriteGold = Color(0xFFC9930A)
+val PastelIndigo = Color(0xFF7479F9)
+val PastelLime = Color(0xFFCCFE82)
+val PastelBlush = Color(0xFFFFD8E5)
+val PastelSky = Color(0xFFCCE6FB)
+val PastelLavender = Color(0xFFE1E1FE)
+val PastelMist = Color(0xFFE3E1ED)
 
-// Light scheme
-val PrimaryLight = Color(0xFF5B3AA6)
+/** Strong ink used on pastel (light) containers. */
+val PastelInk = Color(0xFF232033)
+
+// Deepened variants of the pastel families, for text/dots/bars on light surfaces.
+val IndigoStrong = Color(0xFF5E63E6)
+val BlushStrong = Color(0xFFC2456F)
+val SkyStrong = Color(0xFF3B7DB8)
+val LavenderStrong = Color(0xFF666CE8)
+val LimeStrong = Color(0xFF6E8F14)
+val MistStrong = Color(0xFF77738F)
+
+// Legacy category names kept for callers (notifications, onboarding, splash…).
+// Values now point at the deepened pastel families above.
+val BirthdayOrange = BlushStrong
+val BirthdayPink = Color(0xFFDB5B84)
+val AnniversaryPurple = IndigoStrong
+val OtherBlue = SkyStrong
+val OtherGreen = LimeStrong
+val FavoriteGold = Color(0xFF9A6B07)
+
+// Light scheme: neutral near-white background/surfaces, indigo primary,
+// pastel containers carrying their deep-ink on-colors.
+val PrimaryLight = PastelIndigo
 val OnPrimaryLight = Color(0xFFFFFFFF)
-val PrimaryContainerLight = Color(0xFFEDE6FA)
-val OnPrimaryContainerLight = Color(0xFF2E1A5E)
-val SecondaryLight = Color(0xFF7A6A68)
+val PrimaryContainerLight = PastelLavender
+val OnPrimaryContainerLight = Color(0xFF2E2F6B)
+val SecondaryLight = Color(0xFF3B7DB8)
 val OnSecondaryLight = Color(0xFFFFFFFF)
-val SecondaryContainerLight = Color(0xFFF3E8DD)
-val OnSecondaryContainerLight = Color(0xFF3E2F2A)
-val TertiaryLight = Color(0xFFB85C33)
+val SecondaryContainerLight = PastelSky
+val OnSecondaryContainerLight = Color(0xFF14476E)
+val TertiaryLight = BlushStrong
 val OnTertiaryLight = Color(0xFFFFFFFF)
-val TertiaryContainerLight = Color(0xFFFBE3D3)
-val OnTertiaryContainerLight = Color(0xFF4A2410)
-val BackgroundLight = Color(0xFFFAF4E9)
-val OnBackgroundLight = Color(0xFF29202F)
-val SurfaceLight = Color(0xFFFFFDF8)
-val OnSurfaceLight = Color(0xFF29202F)
-val SurfaceVariantLight = Color(0xFFF0E7D8)
-val OnSurfaceVariantLight = Color(0xFF645A6B)
-val OutlineLight = Color(0xFF8B7F93)
-val OutlineVariantLight = Color(0xFFDAD0C2)
+val TertiaryContainerLight = PastelBlush
+val OnTertiaryContainerLight = Color(0xFF701A3C)
+val BackgroundLight = Color(0xFFFAFAFD)
+val OnBackgroundLight = PastelInk
+val SurfaceLight = Color(0xFFFFFFFF)
+val OnSurfaceLight = PastelInk
+val SurfaceVariantLight = PastelMist
+val OnSurfaceVariantLight = Color(0xFF5B5A6B)
+val OutlineLight = Color(0xFF8A87A0)
+val OutlineVariantLight = Color(0xFFD8D5E6)
 val ErrorLight = Color(0xFFB3261E)
 val OnErrorLight = Color(0xFFFFFFFF)
 val ErrorContainerLight = Color(0xFFF9DEDC)
 val OnErrorContainerLight = Color(0xFF410E0B)
 
-// Dark scheme
-val PrimaryDark = Color(0xFFCDBCF7)
-val OnPrimaryDark = Color(0xFF33205E)
-val PrimaryContainerDark = Color(0xFF46306E)
-val OnPrimaryContainerDark = Color(0xFFEDE6FF)
-val SecondaryDark = Color(0xFFD8C3B8)
-val OnSecondaryDark = Color(0xFF3A2A24)
-val SecondaryContainerDark = Color(0xFF564739)
-val OnSecondaryContainerDark = Color(0xFFF5E7DC)
-val TertiaryDark = Color(0xFFF0B08A)
-val OnTertiaryDark = Color(0xFF4A2410)
-val TertiaryContainerDark = Color(0xFF7A4326)
-val OnTertiaryContainerDark = Color(0xFFFBE3D3)
-val BackgroundDark = Color(0xFF161118)
-val OnBackgroundDark = Color(0xFFF3ECF2)
-val SurfaceDark = Color(0xFF211A26)
-val OnSurfaceDark = Color(0xFFF3ECF2)
-val SurfaceVariantDark = Color(0xFF342B3E)
-val OnSurfaceVariantDark = Color(0xFFCFC4D8)
-val OutlineDark = Color(0xFF9A8DA8)
-val OutlineVariantDark = Color(0xFF4B405A)
+// Dark scheme: deep indigo-charcoal surfaces tinted per role, lightened
+// indigo primary, pastel hues only as deep containers with light text.
+val PrimaryDark = Color(0xFFA5A8FF)
+val OnPrimaryDark = Color(0xFF1E1F4D)
+val PrimaryContainerDark = Color(0xFF34397A)
+val OnPrimaryContainerDark = PastelLavender
+val SecondaryDark = Color(0xFF9ED1F7)
+val OnSecondaryDark = Color(0xFF173F5F)
+val SecondaryContainerDark = Color(0xFF24425E)
+val OnSecondaryContainerDark = PastelSky
+val TertiaryDark = Color(0xFFFFAFCC)
+val OnTertiaryDark = Color(0xFF5E1E36)
+val TertiaryContainerDark = Color(0xFF5E2A3F)
+val OnTertiaryContainerDark = PastelBlush
+val BackgroundDark = Color(0xFF14121F)
+val OnBackgroundDark = Color(0xFFF2F0FA)
+val SurfaceDark = Color(0xFF1E1B2E)
+val OnSurfaceDark = Color(0xFFF2F0FA)
+val SurfaceVariantDark = Color(0xFF2A2640)
+val OnSurfaceVariantDark = Color(0xFFC9C5DE)
+val OutlineDark = Color(0xFF9A95B5)
+val OutlineVariantDark = Color(0xFF3D3852)
 val ErrorDark = Color(0xFFF2B8B5)
 val OnErrorDark = Color(0xFF601410)
 val ErrorContainerDark = Color(0xFF8C1D18)
 val OnErrorContainerDark = Color(0xFFF9DEDC)
+
+/**
+ * Deterministic category colours: [soft] is the pastel tile/container surface,
+ * [strong] is the readable accent for dots/bars/icons, [onSoft] is the ink that
+ * stays readable on [soft]. Dark variants are deepened tints of the same hues.
+ */
+data class CategoryPalette(val soft: Color, val strong: Color, val onSoft: Color)
+
+fun categoryPalette(category: EventCategory, darkTheme: Boolean = false): CategoryPalette =
+    if (darkTheme) {
+        when (category) {
+            EventCategory.BIRTHDAY -> CategoryPalette(
+                soft = Color(0xFF5E2A3F), strong = Color(0xFFFFAFCC), onSoft = PastelBlush
+            )
+            EventCategory.ANNIVERSARY -> CategoryPalette(
+                soft = Color(0xFF34397A), strong = Color(0xFFB9BCFF), onSoft = PastelLavender
+            )
+            EventCategory.OTHER -> CategoryPalette(
+                soft = Color(0xFF24425E), strong = Color(0xFF9ED1F7), onSoft = PastelSky
+            )
+        }
+    } else {
+        when (category) {
+            EventCategory.BIRTHDAY -> CategoryPalette(
+                soft = PastelBlush, strong = BlushStrong, onSoft = Color(0xFF701A3C)
+            )
+            EventCategory.ANNIVERSARY -> CategoryPalette(
+                soft = PastelLavender, strong = IndigoStrong, onSoft = Color(0xFF2E2F6B)
+            )
+            EventCategory.OTHER -> CategoryPalette(
+                soft = PastelSky, strong = SkyStrong, onSoft = Color(0xFF14476E)
+            )
+        }
+    }
+
+/** Strong, readable category accent. Pair with [categoryPalette]'s soft surface for tiles. */
+fun categoryColor(category: EventCategory, darkTheme: Boolean = false): Color =
+    categoryPalette(category, darkTheme).strong
+
+/** Lime family reserved for favourites/count-up accents. */
+fun favoritePalette(darkTheme: Boolean = false): CategoryPalette =
+    if (darkTheme) {
+        CategoryPalette(
+            soft = Color(0xFF3E4D12), strong = PastelLime, onSoft = PastelLime
+        )
+    } else {
+        CategoryPalette(
+            soft = PastelLime, strong = LimeStrong, onSoft = Color(0xFF2E3B06)
+        )
+    }
+
+/** Soft pastel tile colours in deterministic rotation (light, then deep-dark variants). */
+val PastelTileColorsLight: List<Color> = listOf(
+    PastelSky, PastelLavender, PastelBlush, PastelLime, PastelMist
+)
+
+val PastelTileColorsDark: List<Color> = listOf(
+    Color(0xFF24425E), Color(0xFF34397A), Color(0xFF5E2A3F), Color(0xFF3E4D12), Color(0xFF35324A)
+)
+
+fun pastelTileColor(index: Int, darkTheme: Boolean = false): Color {
+    val palette = if (darkTheme) PastelTileColorsDark else PastelTileColorsLight
+    return palette[Math.floorMod(index, palette.size)]
+}
 
 val EVENT_PRESET_ICONS: List<String> = listOf(
     "🎂", "💍", "🎉", "❤️", "🎁", "🎈", "🎓", "✈️",
     "💼", "🏠", "👶", "🏆", "🩺", "📅", "⭐", "🎵"
 )
 
+/** User-pickable accent swatches: deepened pastel families so each circle reads on white. */
 val EVENT_PRESET_COLORS: List<Pair<String, String>> = listOf(
-    "#D97732" to "Terracotta",
-    "#D95F76" to "Rose",
-    "#8E4A9E" to "Plum",
-    "#4F7FA6" to "Slate Blue",
-    "#639A67" to "Sage",
-    "#2F8F83" to "Teal",
-    "#C9930A" to "Gold",
-    "#C65D4E" to "Coral"
+    "#5E63E6" to "Indigo",
+    "#6E8F14" to "Lime",
+    "#C2456F" to "Blush",
+    "#3B7DB8" to "Sky",
+    "#8B84C7" to "Lavender",
+    "#77738F" to "Mist",
+    "#D95F4B" to "Coral",
+    "#9A6B07" to "Gold"
 )
 
 /**
@@ -108,13 +197,9 @@ fun parseHexColor(hex: String, fallback: Color): Color {
 
 /**
  * Resolves the accent [Color] for [event], using its custom hex color if valid
- * or falling back to its category default color.
+ * or falling back to its deterministic category colour.
  */
 fun resolveEventAccentColor(event: Event): Color {
-    val fallback = when (event.category) {
-        EventCategory.BIRTHDAY -> BirthdayOrange
-        EventCategory.ANNIVERSARY -> AnniversaryPurple
-        EventCategory.OTHER -> OtherBlue
-    }
+    val fallback = categoryColor(event.category)
     return parseHexColor(event.color, fallback)
 }

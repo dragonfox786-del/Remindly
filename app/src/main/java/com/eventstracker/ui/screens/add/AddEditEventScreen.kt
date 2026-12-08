@@ -101,7 +101,9 @@ import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.ui.components.AccentTile
 import com.eventstracker.ui.components.EditorialEyebrow
+import com.eventstracker.ui.components.BlobShape
 import com.eventstracker.ui.components.HeaderIconButton
+import com.eventstracker.ui.components.rememberCategoryPalette
 import com.eventstracker.ui.theme.EVENT_PRESET_COLORS
 import com.eventstracker.ui.theme.EVENT_PRESET_ICONS
 import com.eventstracker.ui.theme.FavoriteGold
@@ -483,10 +485,17 @@ fun AddEditEventScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         EventCategory.entries.forEach { category ->
+                            // Deterministic pastel per category; selected chip
+                            // is the soft pastel surface with its deep ink.
+                            val palette = rememberCategoryPalette(category)
                             FilterChip(
                                 selected = uiState.category == category && uiState.customCategoryName.isBlank(),
                                 onClick = { viewModel.updateCategory(category) },
-                                label = { Text("${category.emoji} ${category.displayName}") }
+                                label = { Text("${category.emoji} ${category.displayName}") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = palette.soft,
+                                    selectedLabelColor = palette.onSoft
+                                )
                             )
                         }
                         uiState.customCategories.forEach { customCategory ->
@@ -698,7 +707,7 @@ fun AddEditEventScreen(
                         EVENT_PRESET_ICONS.forEach { emoji ->
                             val isSelected = uiState.icon == emoji
                             Surface(
-                                shape = CircleShape,
+                                shape = BlobShape(lobes = 8, amplitude = 0.06f),
                                 color = if (isSelected) {
                                     MaterialTheme.colorScheme.primaryContainer
                                 } else {
@@ -711,7 +720,7 @@ fun AddEditEventScreen(
                                 },
                                 modifier = Modifier
                                     .size(42.dp)
-                                    .clip(CircleShape)
+                                    .clip(BlobShape(lobes = 8, amplitude = 0.06f))
                                     .clickable { viewModel.updateIcon(emoji) }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -753,14 +762,14 @@ fun AddEditEventScreen(
                             Box(
                                 modifier = Modifier
                                     .size(36.dp)
-                                    .clip(CircleShape)
+                                    .clip(BlobShape(lobes = 8, amplitude = 0.07f))
                                     .background(swatchColor)
                                     .then(
                                         if (isSelected) {
                                             Modifier.border(
                                                 width = 2.5.dp,
                                                 color = MaterialTheme.colorScheme.onSurface,
-                                                shape = CircleShape
+                                                shape = BlobShape(lobes = 8, amplitude = 0.07f)
                                             )
                                         } else {
                                             Modifier

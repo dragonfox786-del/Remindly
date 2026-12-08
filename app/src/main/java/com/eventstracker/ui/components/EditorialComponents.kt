@@ -154,8 +154,11 @@ fun SectionHeading(
 }
 
 /**
- * Rounded-square accent tile holding an emoji or an icon. The accent is carried by the
- * tinted background; foreground stays ink/primary-container based for contrast.
+ * Accent tile holding an emoji or an icon, rendered through [PastelIconTile]
+ * so callers inherit the organic blob outline. Pass [shape] to override
+ * (EventCard's date rail does); [corner] is retained for source compatibility.
+ * The accent is carried by the tinted background; foreground stays ink based
+ * for contrast.
  */
 @Composable
 fun AccentTile(
@@ -165,40 +168,29 @@ fun AccentTile(
     accentColor: Color? = null,
     size: Dp = 48.dp,
     corner: Dp = 16.dp,
-    shape: Shape = RoundedCornerShape(corner)
+    shape: Shape? = null
 ) {
     val container = if (accentColor != null) {
         accentColor.copy(alpha = 0.18f)
     } else {
         MaterialTheme.colorScheme.primaryContainer
     }
-    Surface(
-        modifier = modifier.size(size),
-        shape = shape,
-        color = container
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            when {
-                emoji != null -> Text(
-                    text = emoji,
-                    style = MaterialTheme.typography.titleLarge
-                )
-                icon != null -> Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (accentColor != null) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    },
-                    modifier = Modifier.size(size * 0.48f)
-                )
-            }
-        }
-    }
+    PastelIconTile(
+        modifier = modifier,
+        emoji = emoji,
+        icon = icon,
+        containerColor = container,
+        contentColor = if (accentColor != null) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        },
+        size = size,
+        shape = shape ?: BlobShape(lobes = 8, amplitude = 0.05f)
+    )
 }
 
-/** Icon button rendered as a bordered rounded-square tile (header/search/back actions). */
+/** Icon button rendered as a bordered organic-blob tile (header/search/back actions). */
 @Composable
 fun HeaderIconButton(
     icon: ImageVector,
@@ -213,7 +205,7 @@ fun HeaderIconButton(
         modifier = modifier
             .size(44.dp)
             .semantics { this.contentDescription = contentDescription },
-        shape = RoundedCornerShape(16.dp),
+        shape = BlobShape(lobes = 8, amplitude = 0.045f),
         color = containerColor,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
         shadowElevation = 1.dp

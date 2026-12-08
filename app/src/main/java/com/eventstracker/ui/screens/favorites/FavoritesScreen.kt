@@ -62,11 +62,15 @@ import com.eventstracker.ui.components.EmptyState
 import com.eventstracker.ui.components.EventCard
 import com.eventstracker.ui.components.staggeredAppear
 import com.eventstracker.ui.components.MetaPill
+import com.eventstracker.ui.components.OrganicBlob
 import com.eventstracker.ui.components.PageHeader
+import com.eventstracker.ui.components.ScallopBadge
 import com.eventstracker.ui.components.SectionHeading
 import com.eventstracker.ui.components.WishGeneratorDialog
 import com.eventstracker.ui.navigation.Screen
 import com.eventstracker.ui.theme.FavoriteGold
+import com.eventstracker.ui.theme.PastelBlush
+import com.eventstracker.ui.theme.PastelLime
 import com.eventstracker.ui.theme.resolveEventAccentColor
 import com.eventstracker.ui.util.rememberToday
 import java.time.LocalDate
@@ -370,13 +374,19 @@ private fun FavoriteSpotlightCard(
         shadowElevation = 2.dp
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            Box(
+            OrganicBlob(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(end = 30.dp, top = 22.dp)
-                    .size(110.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.07f))
+                    .padding(end = 26.dp, top = 18.dp)
+                    .size(118.dp),
+                color = PastelBlush.copy(alpha = 0.55f)
+            )
+            OrganicBlob(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 70.dp, bottom = 10.dp)
+                    .size(52.dp),
+                color = PastelLime.copy(alpha = 0.4f)
             )
 
             Column(
@@ -386,30 +396,11 @@ private fun FavoriteSpotlightCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(percent = 50),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Favorite,
-                                contentDescription = null,
-                                tint = FavoriteGold,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "NEXT FAVORITE",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
-                            )
-                        }
-                    }
+                    ScallopBadge(
+                        text = "NEXT FAVORITE",
+                        containerColor = PastelLime,
+                        icon = Icons.Filled.Favorite
+                    )
                     Spacer(modifier = Modifier.weight(1f))
                     AccentTile(
                         emoji = event.effectiveIcon(),

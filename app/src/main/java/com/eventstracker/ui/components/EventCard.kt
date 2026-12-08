@@ -175,11 +175,18 @@ fun EventCard(
                         modifier = Modifier.width(58.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        AccentTile(
+                        // Category identity: deterministic pastel soft surface,
+                        // unless the user picked a custom event colour (then a
+                        // translucent tint of that colour, as before).
+                        val tileContainer = if (event.color.isBlank()) {
+                            rememberCategoryPalette(event.category).soft
+                        } else {
+                            accentColor.copy(alpha = 0.20f)
+                        }
+                        PastelIconTile(
                             emoji = event.effectiveIcon(),
-                            accentColor = accentColor,
+                            containerColor = tileContainer,
                             size = 54.dp,
-                            corner = 18.dp,
                             shape = CardBlobShape
                         )
                         Spacer(modifier = Modifier.height(8.dp))

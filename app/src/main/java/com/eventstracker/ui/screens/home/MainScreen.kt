@@ -86,6 +86,7 @@ import com.eventstracker.ui.components.DockClearance
 import com.eventstracker.ui.components.EventCard
 import com.eventstracker.ui.components.HeaderIconButton
 import com.eventstracker.ui.components.MetaPill
+import com.eventstracker.ui.components.OrganicBlob
 import com.eventstracker.ui.components.PageHeader
 import com.eventstracker.ui.components.SectionHeading
 import com.eventstracker.ui.components.TimeFilterChips
@@ -94,6 +95,9 @@ import com.eventstracker.ui.components.WishGeneratorDialog
 import com.eventstracker.ui.navigation.Screen
 import com.eventstracker.ui.permissions.PermissionHelper
 import com.eventstracker.ui.theme.FavoriteGold
+import com.eventstracker.ui.theme.PastelBlush
+import com.eventstracker.ui.theme.PastelLime
+import com.eventstracker.ui.theme.PastelSky
 import com.eventstracker.ui.theme.resolveEventAccentColor
 import com.eventstracker.ui.util.rememberToday
 import java.time.format.DateTimeFormatter
@@ -386,22 +390,27 @@ private fun UpcomingMomentsHero(
         shadowElevation = 2.dp
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            // Soft decorative circles, clipped to the panel corners.
-            Box(
+            // Soft organic pastel blobs, clipped to the panel corners.
+            OrganicBlob(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(end = 28.dp)
-                    .size(120.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.07f))
+                    .padding(end = 24.dp)
+                    .size(132.dp),
+                color = PastelSky.copy(alpha = 0.55f)
             )
-            Box(
+            OrganicBlob(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 90.dp, bottom = 18.dp)
-                    .size(54.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.06f))
+                    .padding(end = 84.dp, bottom = 14.dp)
+                    .size(66.dp),
+                color = PastelLime.copy(alpha = 0.45f)
+            )
+            OrganicBlob(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, bottom = 8.dp)
+                    .size(44.dp),
+                color = PastelBlush.copy(alpha = 0.5f)
             )
 
             if (pages.isEmpty()) {
