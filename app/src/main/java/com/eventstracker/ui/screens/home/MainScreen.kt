@@ -5,6 +5,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -393,27 +404,50 @@ private fun UpcomingMomentsHero(
         shadowElevation = 2.dp
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            // Soft organic pastel blobs, clipped to the panel corners.
-            OrganicBlob(
+            // Pager state lives here so the blobs can parallax against the swipe.
+            val pagerState = rememberPagerState(pageCount = { pages.size })
+            val pagerPosition = { pagerState.currentPage + pagerState.currentPageOffsetFraction }
+
+            // Soft organic pastel blobs, clipped to the panel corners. Each one slowly
+            // rotates, floats, and drifts at its own depth when the carousel is swiped.
+            AnimatedHeroBlob(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(end = 24.dp)
-                    .size(132.dp),
-                color = pastelWash(PastelSky, 0.55f)
+                    .padding(end = 24.dp),
+                size = 132.dp,
+                color = pastelWash(PastelSky, 0.55f),
+                rotationMillis = 38_000,
+                clockwise = true,
+                floatDistance = 6.dp,
+                floatMillis = 5_200,
+                parallaxPerPage = (-10).dp,
+                pagerPosition = pagerPosition
             )
-            OrganicBlob(
+            AnimatedHeroBlob(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 84.dp, bottom = 14.dp)
-                    .size(66.dp),
-                color = pastelWash(PastelLime, 0.45f)
+                    .padding(end = 84.dp, bottom = 14.dp),
+                size = 66.dp,
+                color = pastelWash(PastelLime, 0.45f),
+                rotationMillis = 26_000,
+                clockwise = false,
+                floatDistance = 8.dp,
+                floatMillis = 4_100,
+                parallaxPerPage = (-18).dp,
+                pagerPosition = pagerPosition
             )
-            OrganicBlob(
+            AnimatedHeroBlob(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 12.dp, bottom = 8.dp)
-                    .size(44.dp),
-                color = pastelWash(PastelBlush, 0.5f)
+                    .padding(start = 12.dp, bottom = 8.dp),
+                size = 44.dp,
+                color = pastelWash(PastelBlush, 0.5f),
+                rotationMillis = 20_000,
+                clockwise = true,
+                floatDistance = 5.dp,
+                floatMillis = 3_600,
+                parallaxPerPage = 12.dp,
+                pagerPosition = pagerPosition
             )
 
             if (pages.isEmpty()) {
@@ -429,7 +463,6 @@ private fun UpcomingMomentsHero(
                     onClearSearchClick = onClearSearchClick
                 )
             } else {
-                val pagerState = rememberPagerState(pageCount = { pages.size })
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HorizontalPager(
                         state = pagerState,
@@ -458,6 +491,54 @@ private fun UpcomingMomentsHero(
 }
 
 private const val HERO_MAX_PAGES = 5
+
+/**
+ * Decorative hero blob with ambient motion. All motion is applied in graphicsLayer
+ * (draw phase only), so it never recomposes or re-measures the hero; the infinite
+ * transition stops on its own when the hero leaves composition or the app is hidden.
+ */
+@Composable
+private fun AnimatedHeroBlob(
+    modifier: Modifier,
+    size: Dp,
+    color: Color,
+    rotationMillis: Int,
+    clockwise: Boolean,
+    floatDistance: Dp,
+    floatMillis: Int,
+    parallaxPerPage: Dp,
+    pagerPosition: () -> Float
+) {
+    val transition = rememberInfiniteTransition(label = "heroBlob")
+    val rotation = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = if (clockwise) 360f else -360f,
+        animationSpec = infiniteRepeatable(tween(rotationMillis, easing = LinearEasing)),
+        label = "heroBlobRotation"
+    )
+    val drift = transition.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            tween(floatMillis, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "heroBlobFloat"
+    )
+    val density = LocalDensity.current
+    val floatPx = with(density) { floatDistance.toPx() }
+    val parallaxPx = with(density) { parallaxPerPage.toPx() }
+    OrganicBlob(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer {
+                rotationZ = rotation.value
+                translationY = drift.value * floatPx
+                translationX = pagerPosition() * parallaxPx
+            },
+        color = color
+    )
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
