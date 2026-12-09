@@ -303,6 +303,48 @@ internal val DEFAULT_HOME_FILTER = TimeFilter.FIFTEEN_DAYS
 internal fun parseHomeFilter(saved: String?): TimeFilter =
     TimeFilter.entries.firstOrNull { it.name == saved } ?: DEFAULT_HOME_FILTER
 
+/** "Asha", "Asha & Ravi", "Asha, Ravi + 3 more" */
+internal fun joinNames(titles: List<String>): String = when (titles.size) {
+    0 -> ""
+    1 -> titles[0]
+    2 -> "${titles[0]} & ${titles[1]}"
+    else -> "${titles[0]}, ${titles[1]} + ${titles.size - 2} more"
+}
+
+/**
+ * Richer header line for the selected filter. Names who is coming up instead of only counting:
+ * "🎉 Today · Asha & Ravi", "Tomorrow · Asha", "15 moments · next: Asha in 3 days",
+ * with a calm line when the window is empty. [events] are expected sorted by next occurrence;
+ * [nextCountdown] is the countdown text for events.first() (e.g. "In 3 days").
+ */
+internal fun homeHeaderSubtitle(
+    filter: TimeFilter,
+    events: List<Event>,
+    nextCountdown: String?
+): String {
+    val names = events.map { it.title.trim() }.filter { it.isNotEmpty() }
+    val count = events.size
+    val noun = if (count == 1) "moment" else "moments"
+    return when (filter) {
+        TimeFilter.TODAY ->
+            if (count == 0) "A calm day — nothing planned today"
+            else "🎉 Today · ${joinNames(names)}"
+        TimeFilter.TOMORROW ->
+            if (count == 0) "Nothing tomorrow — enjoy the quiet"
+            else "Tomorrow · ${joinNames(names)}"
+        TimeFilter.FIFTEEN_DAYS, TimeFilter.SIXTY_DAYS -> {
+            val window = if (filter == TimeFilter.FIFTEEN_DAYS) "15" else "60"
+            val first = names.firstOrNull()
+            when {
+                count == 0 -> "Nothing in the next $window days"
+                first != null && !nextCountdown.isNullOrBlank() ->
+                    "$count $noun in $window days · next: $first ${nextCountdown.replaceFirstChar { it.lowercase() }}"
+                else -> "$count $noun in the next $window days"
+            }
+        }
+    }
+}
+
 /** Subtitle matching the selected filter, e.g. "5 events in the next 15 days". */
 internal fun homeSubtitle(filter: TimeFilter, count: Int): String {
     val noun = if (count == 1) "event" else "events"

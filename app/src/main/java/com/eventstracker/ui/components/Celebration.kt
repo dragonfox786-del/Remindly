@@ -222,18 +222,27 @@ fun Modifier.softGlowRing(
         this.drawBehind {
             val r = cornerRadius.toPx()
             val a = pulse.value
+            // Feathered halo: many thin concentric strokes whose alpha falls off
+            // quadratically, so the outer edge dissolves instead of ending in a hard line.
+            val spread = 14.dp.toPx()
+            val layers = 14
+            val step = spread / layers
+            for (i in 0 until layers) {
+                val inset = step * (i + 0.5f)
+                val falloff = 1f - (i + 1f) / (layers + 1f)
+                drawRoundRect(
+                    color = color.copy(alpha = 0.16f * a * falloff * falloff),
+                    topLeft = Offset(-inset, -inset),
+                    size = Size(size.width + inset * 2, size.height + inset * 2),
+                    cornerRadius = CornerRadius(r + inset),
+                    style = Stroke(width = step + 0.5f)
+                )
+            }
             drawRoundRect(
-                color = color.copy(alpha = 0.18f * a),
-                topLeft = Offset(-5.dp.toPx(), -5.dp.toPx()),
-                size = Size(size.width + 10.dp.toPx(), size.height + 10.dp.toPx()),
-                cornerRadius = CornerRadius(r + 5.dp.toPx()),
-                style = Stroke(width = 10.dp.toPx())
-            )
-            drawRoundRect(
-                color = color.copy(alpha = 0.55f * a),
+                color = color.copy(alpha = 0.45f * a),
                 size = size,
                 cornerRadius = CornerRadius(r),
-                style = Stroke(width = 2.dp.toPx())
+                style = Stroke(width = 1.5.dp.toPx())
             )
         }
     }

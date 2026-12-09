@@ -15,6 +15,22 @@ class HomeSubtitleTest {
     }
 
     @Test
+    fun joinNamesSummarisesLongLists() {
+        assertEquals("", joinNames(emptyList()))
+        assertEquals("Asha", joinNames(listOf("Asha")))
+        assertEquals("Asha & Ravi", joinNames(listOf("Asha", "Ravi")))
+        assertEquals("Asha, Ravi + 2 more", joinNames(listOf("Asha", "Ravi", "Meera", "Kabir")))
+    }
+
+    @Test
+    fun headerSubtitleHasCalmEmptyStates() {
+        assertEquals("A calm day — nothing planned today", homeHeaderSubtitle(TimeFilter.TODAY, emptyList(), null))
+        assertEquals("Nothing tomorrow — enjoy the quiet", homeHeaderSubtitle(TimeFilter.TOMORROW, emptyList(), null))
+        assertEquals("Nothing in the next 15 days", homeHeaderSubtitle(TimeFilter.FIFTEEN_DAYS, emptyList(), null))
+        assertEquals("Nothing in the next 60 days", homeHeaderSubtitle(TimeFilter.SIXTY_DAYS, emptyList(), null))
+    }
+
+    @Test
     fun parseHomeFilterFallsBackToFifteenDays() {
         assertEquals(TimeFilter.FIFTEEN_DAYS, parseHomeFilter(null))
         assertEquals(TimeFilter.FIFTEEN_DAYS, parseHomeFilter("bogus"))

@@ -1,5 +1,13 @@
 package com.eventstracker.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -123,13 +131,28 @@ fun PageHeader(
                 overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                // Subtitle changes (e.g. switching Today / 15 Days) glide in instead of snapping.
+                AnimatedContent(
+                    targetState = subtitle,
+                    transitionSpec = {
+                        (fadeIn(tween(260, delayMillis = 60)) +
+                            slideInVertically(tween(260)) { it / 3 })
+                            .togetherWith(
+                                fadeOut(tween(140)) +
+                                    slideOutVertically(tween(140)) { -it / 3 }
+                            )
+                            .using(SizeTransform(clip = false))
+                    },
+                    label = "pageHeaderSubtitle"
+                ) { text ->
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
         if (trailing != null) {

@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -85,6 +86,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -253,7 +255,12 @@ fun MainScreen(
                 eyebrow = today.format(todayFormatter),
                 title = uiState.greeting,
                 subtitle = if (!uiState.isLoading) {
-                    homeSubtitle(uiState.selectedFilter, uiState.events.size)
+                    homeHeaderSubtitle(
+                        filter = uiState.selectedFilter,
+                        events = uiState.events,
+                        nextCountdown = uiState.events.firstOrNull()
+                            ?.let { EventDateUtils.getCountdownText(it, today) }
+                    )
                 } else {
                     null
                 },
@@ -1004,13 +1011,42 @@ private fun SmartSuggestionsRow(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(vertical = 2.dp)
-        ) {
-            items(groups, key = { "suggestion_group_${it.eventId}" }) { group ->
+        val pagerState = rememberPagerState(pageCount = { groups.size })
+        val haptics = rememberHaptics()
+        LaunchedEffect(pagerState) {
+            var last = pagerState.currentPage
+            snapshotFlow { pagerState.currentPage }.collect { page ->
+                if (page != last) haptics.tick()
+                last = page
+            }
+        }
+        HorizontalPager(
+            state = pagerState,
+            // Next card peeks in from the right so the row reads as swipeable.
+            contentPadding = PaddingValues(end = if (groups.size > 1) 44.dp else 0.dp),
+            pageSpacing = 12.dp,
+            key = { index -> "suggestion_group_${groups.getOrNull(index)?.eventId ?: index}" }
+        ) { page ->
+            val group = groups.getOrNull(page) ?: return@HorizontalPager
+            Box(modifier = Modifier.fillMaxWidth()) {
                 Card(
-                    modifier = Modifier.width(if (groups.size == 1) 340.dp else 300.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            // Depth swipe: the card leaving shrinks, tilts and fades a little
+                            // while the incoming one settles to full size.
+                            val signed = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                            val distance = abs(signed).coerceIn(0f, 1f)
+                            val scale = 1f - 0.08f * distance
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = 1f - 0.4f * distance
+                            rotationY = (signed.coerceIn(-1f, 1f)) * 10f
+                            cameraDistance = 14f * density
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
+                                if (signed > 0f) 1f else 0f, 0.5f
+                            )
+                        },
                     shape = RoundedCornerShape(26.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer
@@ -1067,6 +1103,34 @@ private fun SmartSuggestionsRow(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        if (groups.size > 1) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                repeat(groups.size) { index ->
+                    val selected = index == pagerState.currentPage
+                    val dotWidth by animateDpAsState(
+                        targetValue = if (selected) 18.dp else 6.dp,
+                        animationSpec = spring(dampingRatio = 0.7f, stiffness = 400f),
+                        label = "suggestionDot"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 3.dp)
+                            .height(6.dp)
+                            .width(dotWidth)
+                            .background(
+                                color = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant,
+                                shape = CircleShape
+                            )
+                    )
                 }
             }
         }
