@@ -98,6 +98,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -138,6 +139,8 @@ import com.eventstracker.ui.navigation.Screen
 import com.eventstracker.ui.permissions.PermissionHelper
 import com.eventstracker.ui.theme.FavoriteGold
 import com.eventstracker.ui.theme.PastelBlush
+import com.eventstracker.ui.theme.PastelInk
+import com.eventstracker.ui.theme.PastelLavender
 import com.eventstracker.ui.theme.PastelLime
 import com.eventstracker.ui.theme.PastelSky
 import com.eventstracker.ui.util.TimeOfDay
@@ -772,8 +775,10 @@ private fun HeroPageContent(
             }
 
             if (nextEvent == null) {
+                // Soft pastel mascot so it reads friendly on the dark hero too.
                 BlobCharacter(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                    color = PastelLavender,
+                    eyeColor = PastelInk,
                     size = 76.dp
                 )
             } else Surface(
@@ -1022,8 +1027,25 @@ private fun SmartSuggestionsRow(
         }
         HorizontalPager(
             state = pagerState,
-            // Next card peeks in from the right so the row reads as swipeable.
-            contentPadding = PaddingValues(end = if (groups.size > 1) 44.dp else 0.dp),
+            // Bleed past the screen's 20dp gutter so cards slide off the real screen edge
+            // instead of being cut by a hard line at the margin.
+            modifier = Modifier.layout { measurable, constraints ->
+                val bleed = 20.dp.roundToPx()
+                val placeable = measurable.measure(
+                    constraints.copy(
+                        minWidth = constraints.maxWidth + bleed * 2,
+                        maxWidth = constraints.maxWidth + bleed * 2
+                    )
+                )
+                layout(constraints.maxWidth, placeable.height) {
+                    placeable.place(-bleed, 0)
+                }
+            },
+            // Content stays aligned with the gutter; the next card peeks in from the right.
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = if (groups.size > 1) 64.dp else 20.dp
+            ),
             pageSpacing = 12.dp,
             key = { index -> "suggestion_group_${groups.getOrNull(index)?.eventId ?: index}" }
         ) { page ->
@@ -1037,11 +1059,11 @@ private fun SmartSuggestionsRow(
                             // while the incoming one settles to full size.
                             val signed = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
                             val distance = abs(signed).coerceIn(0f, 1f)
-                            val scale = 1f - 0.08f * distance
+                            val scale = 1f - 0.12f * distance
                             scaleX = scale
                             scaleY = scale
-                            alpha = 1f - 0.4f * distance
-                            rotationY = (signed.coerceIn(-1f, 1f)) * 10f
+                            alpha = 1f - 0.45f * distance
+                            rotationY = (signed.coerceIn(-1f, 1f)) * 18f
                             cameraDistance = 14f * density
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
                                 if (signed > 0f) 1f else 0f, 0.5f

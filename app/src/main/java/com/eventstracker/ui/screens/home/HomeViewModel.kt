@@ -338,7 +338,7 @@ internal fun homeHeaderSubtitle(
             when {
                 count == 0 -> "Nothing in the next $window days"
                 first != null && !nextCountdown.isNullOrBlank() ->
-                    "$count $noun in $window days · next: $first ${nextCountdown.replaceFirstChar { it.lowercase() }}"
+                    "$count $noun in $window days · next: $first ${nextCountdown.trimEnd('!').replaceFirstChar { it.lowercase() }}"
                 else -> "$count $noun in the next $window days"
             }
         }
