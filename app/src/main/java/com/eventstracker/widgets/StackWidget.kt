@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
@@ -37,6 +38,16 @@ class StackWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
         appWidgetIds.forEach { manager.updateAppWidget(it, build(context, it)) }
         manager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widget_stack_view)
+        // Then rebind with the right empty-state text (depends on the Favorites Only setting).
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                refreshAll(context.applicationContext)
+            } catch (_: Exception) {
+            } finally {
+                pending.finish()
+            }
+        }
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -164,6 +175,12 @@ private class StackWidgetFactory(
     override fun getViewAt(position: Int): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_stack_item)
         val card = cards.getOrNull(position) ?: return views
+        val tuning = StackTuning.values(context)
+        val density = context.resources.displayMetrics.density
+        val padH = (tuning.padHorizontalDp * density).toInt()
+        val padV = (tuning.padVerticalDp * density).toInt()
+        views.setViewPadding(R.id.widget_stack_item_root, padH, padV, padH, padV)
+        views.setTextViewTextSize(R.id.widget_stack_emoji, TypedValue.COMPLEX_UNIT_SP, tuning.emojiSp)
         val event = card.item
         val now = System.currentTimeMillis()
         val today = EventDateUtils.instantToLocalDate(now, ZoneId.systemDefault())
@@ -171,7 +188,7 @@ private class StackWidgetFactory(
 
         views.setTextViewText(R.id.widget_stack_emoji, event.effectiveIcon())
         val title = event.displayTitle()
-        val pieces = TitleChunks.split(title)
+        val pieces = TitleChunks.split(title, tuning.fits)
         // Long name: pieces slide in one after another (a ViewFlipper with exactly that many
         // children, started by the launcher). Short name: one line.
         val flipperId = pieces?.let { FLIPPERS[it.size] }
@@ -183,6 +200,7 @@ private class StackWidgetFactory(
             views.setTextViewText(R.id.widget_stack_title, title)
         } else {
             flipperId.second.forEachIndexed { i, id -> views.setTextViewText(id, pieces[i]) }
+            views.setInt(flipperId.first, "setFlipInterval", tuning.flipMs)
             views.setContentDescription(flipperId.first, title)
         }
         views.setTextViewText(R.id.widget_stack_date, card.date.format(DATE_FORMAT))

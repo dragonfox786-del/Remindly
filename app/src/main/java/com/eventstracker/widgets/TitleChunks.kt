@@ -16,13 +16,8 @@ object TitleChunks {
     const val MAX_PARTS = 4
 
     /** How many pieces [title] is shown in: 1 when it fits, else 2..[MAX_PARTS]. */
-    fun partsFor(title: String): Int = split(title)?.size ?: 1
+    fun partsFor(title: String, fits: Double = FITS): Int = split(title, fits)?.size ?: 1
 
-    /**
-     * null when [title] fits; otherwise 2..[MAX_PARTS] non-empty pieces. Whole words are packed
-     * into pieces of at most [FITS] characters; a word longer than that is cut into even pieces.
-     * Anything beyond [MAX_PARTS] pieces is joined into the last one (the card shrinks/ellipsizes it).
-     */
     /** Rough rendered width: capitals, digits and m/w are wider than other letters. */
     fun width(text: String): Double = text.sumOf { c ->
         when {
@@ -32,14 +27,19 @@ object TitleChunks {
         }
     }
 
-    fun split(title: String): List<String>? {
+    /**
+     * null when [title] fits; otherwise 2..[MAX_PARTS] non-empty pieces. Whole words are packed
+     * into pieces of at most [FITS] characters; a word longer than that is cut into even pieces.
+     * Anything beyond [MAX_PARTS] pieces is joined into the last one (the card shrinks/ellipsizes it).
+     */
+    fun split(title: String, fits: Double = FITS): List<String>? {
         val text = title.trim()
-        if (width(text) <= FITS) return null
+        if (width(text) <= fits) return null
         val tokens = text.split(Regex("\\s+")).flatMap { word ->
-            if (width(word) <= FITS) {
+            if (width(word) <= fits) {
                 listOf(word)
             } else {
-                val n = kotlin.math.ceil(width(word) / FITS).toInt()
+                val n = kotlin.math.ceil(width(word) / fits).toInt()
                 val size = (word.length + n - 1) / n
                 word.chunked(size)
             }
@@ -49,7 +49,7 @@ object TitleChunks {
         tokens.forEach { token ->
             line = when {
                 line.isEmpty() -> token
-                width("$line $token") <= FITS -> "$line $token"
+                width("$line $token") <= fits -> "$line $token"
                 else -> {
                     pieces += line
                     token

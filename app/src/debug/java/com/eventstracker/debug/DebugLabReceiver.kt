@@ -11,6 +11,8 @@ import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.notifications.ReminderScheduler
 import com.eventstracker.widgets.EventWidget
+import com.eventstracker.widgets.StackTuning
+import com.eventstracker.widgets.StackWidgetProvider
 import com.eventstracker.widgets.WidgetAlarmLab
 import com.eventstracker.widgets.WidgetRefreshScheduler
 import dagger.hilt.android.AndroidEntryPoint
@@ -30,6 +32,10 @@ import javax.inject.Inject
  *   adb shell am broadcast -n $P -a com.eventstracker.debug.STATUS
  *   adb shell am broadcast -n $P -a com.eventstracker.debug.DELETE_TEST
  *   adb shell am broadcast -n $P -a com.eventstracker.debug.CLEAR_LOG
+ *
+ *   adb shell am broadcast -n $P -a com.eventstracker.debug.SET_STACK \
+ *       [--ez reset true] [--ef fits 12] [--ei flipMs 2200] [--ei padH 8] [--ei padV 12] [--ef emojiSp 28]
+ *     (Stack widget card tuning without a rebuild; redraws the stack widgets.)
  *
  * Lateness log: adb shell run-as com.eventstracker cat shared_prefs/widget_alarm_lab.xml
  * or: adb logcat -s WidgetAlarmLab
@@ -97,6 +103,21 @@ class DebugLabReceiver : BroadcastReceiver() {
                 "mode=$mode (alarm re-armed)"
             }
         }
+        ACTION_SET_STACK -> {
+            fun float(key: String) = if (intent.hasExtra(key)) intent.getFloatExtra(key, 0f) else null
+            fun int(key: String) = if (intent.hasExtra(key)) intent.getIntExtra(key, 0) else null
+            val values = StackTuning.set(
+                context,
+                reset = intent.getBooleanExtra("reset", false),
+                fits = float("fits"),
+                flipMs = int("flipMs"),
+                padH = int("padH"),
+                padV = int("padV"),
+                emojiSp = float("emojiSp")
+            )
+            StackWidgetProvider.refreshAll(context)
+            "stack=$values"
+        }
         ACTION_CLEAR_LOG -> {
             WidgetAlarmLab.clearLog(context)
             "log cleared"
@@ -109,6 +130,7 @@ class DebugLabReceiver : BroadcastReceiver() {
         const val ACTION_DELETE_TEST = "com.eventstracker.debug.DELETE_TEST"
         const val ACTION_SET_MODE = "com.eventstracker.debug.SET_MODE"
         const val ACTION_CLEAR_LOG = "com.eventstracker.debug.CLEAR_LOG"
+        const val ACTION_SET_STACK = "com.eventstracker.debug.SET_STACK"
         const val TEST_PREFIX = "LabTest"
     }
 }
