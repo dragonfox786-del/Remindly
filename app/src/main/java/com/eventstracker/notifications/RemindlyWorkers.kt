@@ -135,12 +135,16 @@ object RemindlyWorkers {
         // Date-change refresh. KEEP leaves an already queued job in place; the worker re-arms itself.
         enqueueMidnightRefresh(context, MIDNIGHT_WORK_A, ExistingWorkPolicy.KEEP)
 
+        // Detailed countdown text includes hours/minutes, so refresh widgets at the
+        // shortest WorkManager periodic interval. This is best-effort and may be
+        // deferred by Android battery optimizations.
         val widgetRefreshRequest = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(
-            6, TimeUnit.HOURS
+            15, TimeUnit.MINUTES
         ).build()
         workManager.enqueueUniquePeriodicWork(
             WIDGET_REFRESH_WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
+            // UPDATE is important for existing installs: KEEP would preserve the old 6-hour schedule.
+            ExistingPeriodicWorkPolicy.UPDATE,
             widgetRefreshRequest
         )
 
