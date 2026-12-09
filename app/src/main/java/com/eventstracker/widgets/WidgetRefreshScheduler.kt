@@ -110,15 +110,39 @@ internal object WidgetRefreshScheduler {
                 // Chronometer is replaced right at the event moment instead of running negative
                 // for the inexact window (seen: up to ~2m). Only a few of these fire per day.
                 val at = maxOf(triggerAt, nowMillis + 1_000L)
-                if (PermissionHelper.canScheduleExactAlarms(appContext)) {
-                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC, at, pendingIntent)
+                val mode = if (PermissionHelper.canScheduleExactAlarms(appContext)) {
+                    WidgetAlarmLab.mode(appContext)
                 } else {
-                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC, at, pendingIntent)
+                    "inexact"
                 }
+                when (mode) {
+                    WidgetAlarmLab.MODE_ALARM_CLOCK -> alarmManager.setAlarmClock(
+                        AlarmManager.AlarmClockInfo(at, showIntent(appContext)),
+                        pendingIntent
+                    )
+                    WidgetAlarmLab.MODE_EXACT_WAKEUP ->
+                        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pendingIntent)
+                    WidgetAlarmLab.MODE_EXACT ->
+                        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC, at, pendingIntent)
+                    else -> alarmManager.setAndAllowWhileIdle(AlarmManager.RTC, at, pendingIntent)
+                }
+                WidgetAlarmLab.recordArmed(appContext, at, mode)
             } else {
                 alarmManager.cancel(pendingIntent)
             }
         }
+    }
+
+    /** Opened when the user taps the system's "next alarm" entry (alarm-clock mode only). */
+    private fun showIntent(context: Context): PendingIntent {
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent().setPackage(context.packageName)
+        return PendingIntent.getActivity(
+            context,
+            REQUEST_CODE,
+            launch,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     private fun pendingIntent(context: Context): PendingIntent {
@@ -136,6 +160,7 @@ internal object WidgetRefreshScheduler {
 class WidgetRefreshReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != WidgetRefreshScheduler.ACTION) return
+        WidgetAlarmLab.recordFired(context, System.currentTimeMillis())
         val pending = goAsync()
         val appContext = context.applicationContext
         CoroutineScope(Dispatchers.Default).launch {
