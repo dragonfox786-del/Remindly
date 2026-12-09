@@ -89,6 +89,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
@@ -876,7 +878,7 @@ fun SettingsScreen(
                 onMessage = { message -> coroutineScope.launch { snackbarHostState.showSnackbar(message) } }
             )
 
-            SettingsSection(title = "Danger zone", titleColor = MaterialTheme.colorScheme.error) {
+            SettingsSection(title = "Danger zone", titleColor = MaterialTheme.colorScheme.error, danger = true) {
                 SettingsItem(
                     icon = Icons.Default.Delete,
                     title = "Clear All Events",
@@ -1029,23 +1031,39 @@ private fun AddCustomCategoryDialog(
 fun SettingsSection(
     title: String,
     titleColor: Color = MaterialTheme.colorScheme.primary,
+    danger: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val outline = MaterialTheme.colorScheme.outlineVariant
+    val cardShape = RoundedCornerShape(24.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
             .padding(top = 20.dp)
     ) {
-        EditorialEyebrow(text = title, color = titleColor)
-        Spacer(modifier = Modifier.height(10.dp))
-        // Each row is its own surface; the outer clip rounds the first/last rows
-        // to 20dp while rows keep small inner corners and thin gaps.
+        Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+            fontWeight = FontWeight.Bold,
+            color = titleColor,
+            modifier = Modifier.padding(start = 6.dp)
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        // One rounded card per section. Rows are opaque and separated by a 1dp gap over a
+        // divider-coloured backdrop, which renders as thin inner dividers.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp)),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+                .clip(cardShape)
+                .background(outline.copy(alpha = if (danger) 0.35f else 0.6f))
+                .border(
+                    width = 1.dp,
+                    color = if (danger) MaterialTheme.colorScheme.error.copy(alpha = 0.55f) else outline.copy(alpha = 0.75f),
+                    shape = cardShape
+                )
+                .padding(1.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             content()
         }
@@ -1056,7 +1074,7 @@ fun SettingsSection(
 private fun GroupSurface(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(5.dp),
+        shape = RectangleShape,
         color = MaterialTheme.colorScheme.surface
     ) {
         content()
@@ -1189,7 +1207,7 @@ fun SettingsItem(
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(5.dp),
+        shape = RectangleShape,
         color = MaterialTheme.colorScheme.surface
     ) {
         Row(
@@ -1197,6 +1215,7 @@ fun SettingsItem(
                 .fillMaxWidth()
                 .then(blobModifier)
                 .clickable(onClick = onClick)
+                .heightIn(min = 68.dp)
                 .padding(horizontal = 16.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)

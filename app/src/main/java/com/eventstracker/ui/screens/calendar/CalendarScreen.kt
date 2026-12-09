@@ -1,4 +1,7 @@
-@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@file:OptIn(
+    androidx.compose.foundation.ExperimentalFoundationApi::class,
+    androidx.compose.material3.ExperimentalMaterial3Api::class
+)
 
 package com.eventstracker.ui.screens.calendar
 
@@ -25,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,11 +50,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -114,6 +121,10 @@ fun CalendarScreen(
     val authorize = rememberSensitiveAction()
     var eventToDelete by remember { mutableStateOf<Event?>(null) }
     val removal = rememberRemovalState()
+    var showDaySheet by remember { mutableStateOf(false) }
+    LaunchedEffect(uiState.selectedDateEvents.isEmpty()) {
+        if (uiState.selectedDateEvents.isEmpty()) showDaySheet = false
+    }
     var wishesTargetEvent by remember { mutableStateOf<Event?>(null) }
 
     val monthEventCount = uiState.eventsByDay.values.sumOf { it.size }
@@ -153,6 +164,88 @@ fun CalendarScreen(
             event = target,
             onDismiss = { wishesTargetEvent = null }
         )
+    }
+
+    if (showDaySheet && uiState.selectedDateEvents.isNotEmpty()) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+        ModalBottomSheet(
+            onDismissRequest = { showDaySheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = uiState.selectedDate.format(agendaFormatter),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${uiState.selectedDateEvents.size} moment${if (uiState.selectedDateEvents.size > 1) "s" else ""}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            showDaySheet = false
+                            addForSelectedDate()
+                        },
+                        modifier = Modifier.height(42.dp),
+                        shape = RoundedCornerShape(percent = 50),
+                        contentPadding = PaddingValues(horizontal = 14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Add event on this day", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)
+                ) {
+                    itemsIndexed(uiState.selectedDateEvents, key = { _, item -> item.id }) { index, event ->
+                        RemovableItem(
+                            visible = removal.removingId != event.id,
+                            modifier = Modifier.animateItemPlacement()
+                        ) {
+                            EventCard(
+                                modifier = Modifier.staggeredAppear(index),
+                                event = event,
+                                onClick = {
+                                    showDaySheet = false
+                                    onNavigateToEditEvent(event.id)
+                                },
+                                onFavoriteClick = { viewModel.toggleFavorite(event) },
+                                onDeleteClick = { eventToDelete = event },
+                                onSendWishesClick = { wishesTargetEvent = event }
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 
     Scaffold(
@@ -330,7 +423,10 @@ fun CalendarScreen(
                                         isToday = isToday,
                                         dotColors = dotColors,
                                         eventCount = dayEvents.size,
-                                        onClick = { viewModel.selectDate(dayDate) },
+                                        onClick = {
+                                            viewModel.selectDate(dayDate)
+                                            showDaySheet = dayEvents.isNotEmpty()
+                                        },
                                         contentDescription = dayDescription
                                     )
                                 }
@@ -412,27 +508,30 @@ fun CalendarScreen(
                     )
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = DockClearance)
+                // The day's moments live in the bottom sheet; this row just reopens it.
+                Surface(
+                    onClick = { showDaySheet = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 ) {
-                    itemsIndexed(uiState.selectedDateEvents, key = { _, item -> item.id }) { index, event ->
-                        RemovableItem(
-                            visible = removal.removingId != event.id,
-                            modifier = Modifier.animateItemPlacement()
-                        ) {
-                            EventCard(
-                                modifier = Modifier.staggeredAppear(index),
-                                event = event,
-                                onClick = { onNavigateToEditEvent(event.id) },
-                                onFavoriteClick = { viewModel.toggleFavorite(event) },
-                                onDeleteClick = { eventToDelete = event },
-                                onSendWishesClick = { wishesTargetEvent = event }
-                            )
-                        }
+                    Row(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "View ${uiState.selectedDateEvents.size} moment${if (uiState.selectedDateEvents.size > 1) "s" else ""}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
