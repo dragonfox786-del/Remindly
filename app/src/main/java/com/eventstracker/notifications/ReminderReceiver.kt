@@ -104,7 +104,6 @@ class ReminderReceiver : BroadcastReceiver() {
                     // Track delivery for the missed-reminders inbox (a re-fired snooze becomes PENDING again).
                     if (event != null) {
                         runCatching { reminderLogRepository.recordFired(eventId, shownOccurrence) }
-                            .onSuccess { android.util.Log.d("RemindlyLog", "recordFired id=$eventId occ=$shownOccurrence") }
                             .onFailure { android.util.Log.w("RemindlyLog", "recordFired failed", it) }
                     }
                 }

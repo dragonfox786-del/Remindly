@@ -86,6 +86,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -385,7 +386,17 @@ fun MainScreen(
                     viewModel.updateSearchQuery("")
                     isSearchActive = false
                 }
+                val homeListState = rememberLazyListState()
+                val hasMissed = missedReminders.isNotEmpty()
+                // The banner is inserted above the first item; LazyColumn keeps its anchor item in place,
+                // so without this the banner would appear off-screen above a list that sits at the top.
+                LaunchedEffect(hasMissed) {
+                    if (hasMissed && homeListState.firstVisibleItemIndex <= 1) {
+                        homeListState.animateScrollToItem(0)
+                    }
+                }
                 LazyColumn(
+                    state = homeListState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
