@@ -131,6 +131,7 @@ import com.eventstracker.ui.components.RemovableItem
 import com.eventstracker.ui.components.rememberRemovalState
 import com.eventstracker.ui.components.HeaderIconButton
 import com.eventstracker.ui.components.InsetCardAccent
+import com.eventstracker.ui.components.LiveCountdown
 import com.eventstracker.ui.components.MetaPill
 import com.eventstracker.ui.components.RollingText
 import com.eventstracker.ui.components.pressScale
@@ -807,10 +808,12 @@ private fun HeroPageContent(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    MetaPill(
-                        text = EventDateUtils.getDetailedCountdownText(nextEvent),
-                        accentColor = CategoryColor(nextEvent.category, nextEvent.color)
-                    )
+                    LiveCountdown(nextEvent) { countdownText ->
+                        MetaPill(
+                            text = countdownText,
+                            accentColor = CategoryColor(nextEvent.category, nextEvent.color)
+                        )
+                    }
                 } else {
                     Text(
                         text = "Nothing in this view",
@@ -1016,10 +1019,12 @@ private fun FavoriteHighlightsSection(
 
                             Spacer(modifier = Modifier.height(8.dp))
 
-                            MetaPill(
-                                text = EventDateUtils.getDetailedCountdownText(event),
-                                accentColor = accentColor
-                            )
+                            LiveCountdown(event) { countdownText ->
+                                MetaPill(
+                                    text = countdownText,
+                                    accentColor = accentColor
+                                )
+                            }
                         }
                     }
                 }
