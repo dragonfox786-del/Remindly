@@ -172,16 +172,18 @@ private class StackWidgetFactory(
         views.setTextViewText(R.id.widget_stack_emoji, event.effectiveIcon())
         val title = event.displayTitle()
         val pieces = TitleChunks.split(title)
-        if (pieces == null) {
-            views.setViewVisibility(R.id.widget_stack_title_flip, View.GONE)
-            views.setViewVisibility(R.id.widget_stack_title, View.VISIBLE)
+        // Long name: pieces slide in one after another (a ViewFlipper with exactly that many
+        // children, started by the launcher). Short name: one line.
+        val flipperId = pieces?.let { FLIPPERS[it.size] }
+        views.setViewVisibility(R.id.widget_stack_title, if (flipperId == null) View.VISIBLE else View.GONE)
+        FLIPPERS.forEach { (_, flipper) ->
+            views.setViewVisibility(flipper.first, if (flipper.first == flipperId?.first) View.VISIBLE else View.GONE)
+        }
+        if (pieces == null || flipperId == null) {
             views.setTextViewText(R.id.widget_stack_title, title)
         } else {
-            // Long name: pieces slide in one after another (ViewFlipper, started by the launcher).
-            views.setViewVisibility(R.id.widget_stack_title, View.GONE)
-            views.setViewVisibility(R.id.widget_stack_title_flip, View.VISIBLE)
-            TITLE_PART_IDS.forEachIndexed { i, id -> views.setTextViewText(id, pieces[i]) }
-            views.setContentDescription(R.id.widget_stack_title_flip, title)
+            flipperId.second.forEachIndexed { i, id -> views.setTextViewText(id, pieces[i]) }
+            views.setContentDescription(flipperId.first, title)
         }
         views.setTextViewText(R.id.widget_stack_date, card.date.format(DATE_FORMAT))
         if (remaining in 1 until DAY_MILLIS) {
@@ -214,10 +216,21 @@ private class StackWidgetFactory(
 
     companion object {
         private const val MAX_CARDS = 10
-        private val TITLE_PART_IDS = listOf(
-            R.id.widget_stack_title_1,
-            R.id.widget_stack_title_2,
-            R.id.widget_stack_title_3
+        /** Piece count -> (flipper id, its piece TextView ids). */
+        private val FLIPPERS: Map<Int, Pair<Int, List<Int>>> = mapOf(
+            2 to (R.id.widget_stack_title_flip2 to listOf(R.id.widget_stack_title_2_1, R.id.widget_stack_title_2_2)),
+            3 to (
+                R.id.widget_stack_title_flip3 to
+                    listOf(R.id.widget_stack_title_3_1, R.id.widget_stack_title_3_2, R.id.widget_stack_title_3_3)
+                ),
+            4 to (
+                R.id.widget_stack_title_flip4 to listOf(
+                    R.id.widget_stack_title_4_1,
+                    R.id.widget_stack_title_4_2,
+                    R.id.widget_stack_title_4_3,
+                    R.id.widget_stack_title_4_4
+                )
+                )
         )
         private const val DAY_MILLIS = 24 * 60 * 60_000L
         private val DATE_FORMAT: DateTimeFormatter =

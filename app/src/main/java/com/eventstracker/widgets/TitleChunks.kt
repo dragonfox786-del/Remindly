@@ -1,43 +1,54 @@
 package com.eventstracker.widgets
 
-import kotlin.math.abs
-
 /**
- * Splits a long event name into [PARTS] pieces shown one after another (sliding) on a Stack card,
+ * Splits a long event name into pieces shown one after another (sliding) on a Stack card,
  * because a real marquee can only run on one focused text per widget, and that is not reliably the
  * front card. Pure, no Android.
  */
 object TitleChunks {
-    const val PARTS = 3
-
     /**
-     * Names up to this many characters fit on one (narrow) card line at the auto-size minimum and
-     * are shown as-is. Measured on a OnePlus 2x2 stack card.
+     * Characters that fit on one (narrow) card line at the auto-size minimum (10sp bold), measured
+     * on a OnePlus 2x2 stack card. Shorter names are shown as-is; pieces are at most this long.
      */
     const val FITS = 11
 
+    const val MAX_PARTS = 4
+
+    /** How many pieces [title] is shown in: 1 when it fits, else 2..[MAX_PARTS]. */
+    fun partsFor(title: String): Int = split(title)?.size ?: 1
+
     /**
-     * null when [title] fits; otherwise exactly [PARTS] non-empty pieces. Each cut is made at the
-     * space nearest the even split point when one is close enough, else exactly at that point.
+     * null when [title] fits; otherwise 2..[MAX_PARTS] non-empty pieces. Whole words are packed
+     * into pieces of at most [FITS] characters; a word longer than that is cut into even pieces.
+     * Anything beyond [MAX_PARTS] pieces is joined into the last one (the card shrinks/ellipsizes it).
      */
     fun split(title: String): List<String>? {
         val text = title.trim()
         if (text.length <= FITS) return null
-        val step = text.length / PARTS
-        val slack = step / 2
-        var previous = 0
-        val cuts = (1 until PARTS).map { i ->
-            val ideal = i * text.length / PARTS
-            val space = text.indices
-                .filter { text[it] == ' ' && abs(it - ideal) <= slack }
-                .minByOrNull { abs(it - ideal) }
-            // Keep every piece non-empty: strictly after the previous cut, leaving room for the rest.
-            val cut = (space ?: ideal).coerceIn(previous + 1, text.length - (PARTS - i))
-            previous = cut
-            cut
+        val tokens = text.split(Regex("\\s+")).flatMap { word ->
+            if (word.length <= FITS) {
+                listOf(word)
+            } else {
+                val n = (word.length + FITS - 1) / FITS
+                val size = (word.length + n - 1) / n
+                word.chunked(size)
+            }
         }
-        val bounds = listOf(0) + cuts + text.length
-        return bounds.zipWithNext { a, b -> text.substring(a, b).trim() }
-            .mapIndexed { i, piece -> piece.ifEmpty { text.substring(bounds[i], bounds[i + 1]) } }
+        val pieces = mutableListOf<String>()
+        var line = ""
+        tokens.forEach { token ->
+            line = when {
+                line.isEmpty() -> token
+                line.length + 1 + token.length <= FITS -> "$line $token"
+                else -> {
+                    pieces += line
+                    token
+                }
+            }
+        }
+        if (line.isNotEmpty()) pieces += line
+        if (pieces.size < 2) return null // only extra spaces made it long
+        if (pieces.size <= MAX_PARTS) return pieces
+        return pieces.take(MAX_PARTS - 1) + pieces.drop(MAX_PARTS - 1).joinToString(" ")
     }
 }
