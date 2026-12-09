@@ -123,7 +123,6 @@ import com.eventstracker.ui.components.rememberCategoryPalette
 import com.eventstracker.ui.components.softGlowRing
 import com.eventstracker.ui.components.AccentTile
 import com.eventstracker.ui.components.CategoryColor
-import com.eventstracker.ui.components.CategoryColor
 import com.eventstracker.ui.components.DockClearance
 import com.eventstracker.ui.components.EventCard
 import com.eventstracker.ui.components.HeaderIconButton
@@ -132,6 +131,7 @@ import com.eventstracker.ui.components.MetaPill
 import com.eventstracker.ui.components.RollingText
 import com.eventstracker.ui.components.pressScale
 import com.eventstracker.ui.components.rememberHaptics
+import com.eventstracker.ui.components.rememberAnimationsEnabled
 import com.eventstracker.ui.components.pastelWash
 import com.eventstracker.ui.components.PageHeader
 import com.eventstracker.ui.components.SectionHeading
@@ -168,14 +168,19 @@ fun MainScreen(
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val animationsEnabled = rememberAnimationsEnabled()
     var hasPromptedNotificationPermission by rememberSaveable { mutableStateOf(false) }
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     val today by rememberToday()
     val timeOfDay = remember(uiState.greeting) { TimeOfDay.fromHour(java.time.LocalTime.now().hour) }
     val headerFade = remember { Animatable(0f) }
-    LaunchedEffect(uiState.greeting) {
-        headerFade.snapTo(0f)
-        headerFade.animateTo(1f, tween(durationMillis = 900))
+    LaunchedEffect(uiState.greeting, animationsEnabled) {
+        if (animationsEnabled) {
+            headerFade.snapTo(0f)
+            headerFade.animateTo(1f, tween(durationMillis = 900))
+        } else {
+            headerFade.snapTo(1f)
+        }
     }
     val todayFormatter = remember { DateTimeFormatter.ofPattern("EEEE · d MMMM", Locale.getDefault()) }
 
@@ -599,14 +604,15 @@ private fun AnimatedHeroBlob(
     parallaxPerPage: Dp,
     pagerPosition: () -> Float
 ) {
-    val transition = rememberInfiniteTransition(label = "heroBlob")
-    val rotation = transition.animateFloat(
+    val animationsOn = rememberAnimationsEnabled()
+    val transition = if (animationsOn) rememberInfiniteTransition(label = "heroBlob") else null
+    val rotation = transition?.animateFloat(
         initialValue = 0f,
         targetValue = if (clockwise) 360f else -360f,
         animationSpec = infiniteRepeatable(tween(rotationMillis, easing = LinearEasing)),
         label = "heroBlobRotation"
-    )
-    val drift = transition.animateFloat(
+    )?.value ?: 0f
+    val drift = transition?.animateFloat(
         initialValue = -1f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -614,7 +620,7 @@ private fun AnimatedHeroBlob(
             repeatMode = RepeatMode.Reverse
         ),
         label = "heroBlobFloat"
-    )
+    )?.value ?: 0f
     val density = LocalDensity.current
     val floatPx = with(density) { floatDistance.toPx() }
     val parallaxPx = with(density) { parallaxPerPage.toPx() }
@@ -622,8 +628,8 @@ private fun AnimatedHeroBlob(
         modifier = modifier
             .size(size)
             .graphicsLayer {
-                rotationZ = rotation.value
-                translationY = drift.value * floatPx
+                rotationZ = rotation
+                translationY = drift * floatPx
                 translationX = pagerPosition() * parallaxPx
             }
             .clip(shape)

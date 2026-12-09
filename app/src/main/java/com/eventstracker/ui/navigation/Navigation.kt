@@ -31,6 +31,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.eventstracker.ui.components.BottomNavigationBar
+import com.eventstracker.ui.components.RemindlyMotion
+import com.eventstracker.ui.components.rememberAnimationsEnabled
 import com.eventstracker.ui.components.DockVisibility
 import com.eventstracker.ui.components.LocalDockVisibility
 import com.eventstracker.ui.screens.add.AddEditEventScreen
@@ -65,10 +67,9 @@ sealed class Screen(val route: String) {
     }
 }
 
-private const val NAV_DURATION = 350
 private val EmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-private val NavFade = tween<Float>(durationMillis = NAV_DURATION, easing = EmphasizedEasing)
-private val NavSlide = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = NAV_DURATION, easing = EmphasizedEasing)
+private val NavFade = tween<Float>(durationMillis = RemindlyMotion.Screen, easing = EmphasizedEasing)
+private val NavSlide = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = RemindlyMotion.Screen, easing = EmphasizedEasing)
 
 private fun String?.isEditorRoute(): Boolean =
     this != null && (startsWith("add_event") || startsWith("edit_event"))
@@ -77,17 +78,21 @@ private fun String?.isTopLevelRoute(): Boolean =
     this == Screen.Main.route || this == Screen.Favorites.route ||
         this == Screen.Calendar.route || this == Screen.Settings.route
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.enterFor(pop: Boolean): EnterTransition {
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.enterFor(
+    pop: Boolean,
+    animationsEnabled: Boolean
+): EnterTransition {
+    if (!animationsEnabled) return EnterTransition.None
     val from = initialState.destination.route
     val to = targetState.destination.route
     return when {
         from == Screen.Splash.route || from == Screen.Onboarding.route ->
-            fadeIn(tween(NAV_DURATION))
+            fadeIn(tween(RemindlyMotion.Screen))
         // Container-style editor: slides up (or reveals the screen underneath on pop).
         !pop && to.isEditorRoute() ->
-            slideInVertically(NavSlide) { it / 8 } + fadeIn(NavFade) + scaleIn(tween(NAV_DURATION, easing = EmphasizedEasing), initialScale = 0.96f)
+            slideInVertically(NavSlide) { it / 8 } + fadeIn(NavFade) + scaleIn(tween(RemindlyMotion.Screen, easing = EmphasizedEasing), initialScale = 0.96f)
         pop && from.isEditorRoute() ->
-            fadeIn(NavFade) + scaleIn(tween(NAV_DURATION, easing = EmphasizedEasing), initialScale = 0.98f)
+            fadeIn(NavFade) + scaleIn(tween(RemindlyMotion.Screen, easing = EmphasizedEasing), initialScale = 0.98f)
         // Switching between dock destinations: plain cross-fade, no sideways travel.
         from.isTopLevelRoute() && to.isTopLevelRoute() -> fadeIn(tween(250))
         pop -> slideInHorizontally(NavSlide) { -it / 5 } + fadeIn(NavFade)
@@ -95,16 +100,20 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.enterFor(pop: Bool
     }
 }
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.exitFor(pop: Boolean): ExitTransition {
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.exitFor(
+    pop: Boolean,
+    animationsEnabled: Boolean
+): ExitTransition {
+    if (!animationsEnabled) return ExitTransition.None
     val from = initialState.destination.route
     val to = targetState.destination.route
     return when {
         from == Screen.Splash.route || from == Screen.Onboarding.route ->
-            fadeOut(tween(NAV_DURATION))
+            fadeOut(tween(RemindlyMotion.Screen))
         !pop && to.isEditorRoute() ->
-            fadeOut(tween(NAV_DURATION / 2, easing = EmphasizedEasing)) + scaleOut(tween(NAV_DURATION, easing = EmphasizedEasing), targetScale = 0.98f)
+            fadeOut(tween(RemindlyMotion.Screen / 2, easing = EmphasizedEasing)) + scaleOut(tween(RemindlyMotion.Screen, easing = EmphasizedEasing), targetScale = 0.98f)
         pop && from.isEditorRoute() ->
-            slideOutVertically(NavSlide) { it / 8 } + fadeOut(tween(NAV_DURATION * 2 / 3, easing = EmphasizedEasing)) + scaleOut(tween(NAV_DURATION, easing = EmphasizedEasing), targetScale = 0.96f)
+            slideOutVertically(NavSlide) { it / 8 } + fadeOut(tween(RemindlyMotion.Screen * 2 / 3, easing = EmphasizedEasing)) + scaleOut(tween(RemindlyMotion.Screen, easing = EmphasizedEasing), targetScale = 0.96f)
         from.isTopLevelRoute() && to.isTopLevelRoute() -> fadeOut(tween(200))
         pop -> slideOutHorizontally(NavSlide) { it / 5 } + fadeOut(NavFade)
         else -> slideOutHorizontally(NavSlide) { -it / 5 } + fadeOut(NavFade)
@@ -121,6 +130,7 @@ fun RemindlyNavHost(
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+    val animationsEnabled = rememberAnimationsEnabled()
 
     // Always start at Splash so the onboarding check runs; pending deep links (below) are
     // forwarded once the user reaches a non-Splash/Onboarding destination.
@@ -175,10 +185,10 @@ fun RemindlyNavHost(
             NavHost(
                 navController = navController,
                 startDestination = startDestination,
-                enterTransition = { enterFor(pop = false) },
-                exitTransition = { exitFor(pop = false) },
-                popEnterTransition = { enterFor(pop = true) },
-                popExitTransition = { exitFor(pop = true) }
+                enterTransition = { enterFor(pop = false, animationsEnabled = animationsEnabled) },
+                exitTransition = { exitFor(pop = false, animationsEnabled = animationsEnabled) },
+                popEnterTransition = { enterFor(pop = true, animationsEnabled = animationsEnabled) },
+                popExitTransition = { exitFor(pop = true, animationsEnabled = animationsEnabled) }
             ) {
                 composable(Screen.Splash.route) {
                     SplashScreen(

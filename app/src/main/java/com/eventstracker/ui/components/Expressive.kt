@@ -44,6 +44,7 @@ import kotlin.math.sin
  * applied in the graphicsLayer, so nothing recomposes while it animates.
  */
 fun Modifier.pressScale(pressedScale: Float = 0.95f): Modifier = composed {
+    if (!rememberAnimationsEnabled()) return@composed this
     val scale = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
     this
@@ -81,6 +82,7 @@ private const val STAGGER_MAX_INDEX = 8
  * recompose) do not replay the animation.
  */
 fun Modifier.staggeredAppear(index: Int): Modifier = composed {
+    if (!rememberAnimationsEnabled()) return@composed this
     val shown = rememberSaveable { mutableStateOf(false) }
     val progress = remember { Animatable(if (shown.value) 1f else 0f) }
     LaunchedEffect(Unit) {

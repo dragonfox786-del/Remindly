@@ -65,9 +65,10 @@ fun BottomNavigationBar(
 ) {
     val dock = LocalDockVisibility.current
     val hidden = dock != null && !dock.visible
+    val animationsOn = rememberAnimationsEnabled()
     val hideFraction = animateFloatAsState(
         targetValue = if (hidden) 1f else 0f,
-        animationSpec = tween(durationMillis = 300),
+        animationSpec = tween(durationMillis = if (animationsOn) RemindlyMotion.Standard else 0),
         label = "dockHide"
     )
 
@@ -134,12 +135,16 @@ private fun DockItem(
 ) {
     val haptics = rememberHaptics()
     val colors = MaterialTheme.colorScheme
+    val animationsOn = rememberAnimationsEnabled()
+    val colorSpec = tween<Color>(durationMillis = if (animationsOn) RemindlyMotion.Micro else 0)
     val pillColor = animateColorAsState(
         targetValue = if (selected) colors.primary else Color.Transparent,
+        animationSpec = colorSpec,
         label = "dockPillColor"
     )
     val contentColor = animateColorAsState(
         targetValue = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+        animationSpec = colorSpec,
         label = "dockContentColor"
     )
     val interactionSource = remember { MutableInteractionSource() }
@@ -162,7 +167,7 @@ private fun DockItem(
                 this.selected = selected
                 contentDescription = label
             }
-            .animateContentSize()
+            .animateContentSize(animationSpec = tween(if (animationsOn) RemindlyMotion.Micro else 0))
             .padding(horizontal = if (selected) 18.dp else 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

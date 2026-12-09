@@ -79,7 +79,6 @@ import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.domain.util.ReminderTriggers
 import com.eventstracker.ui.theme.FavoriteGold
-
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -124,8 +123,10 @@ fun EventCard(
         accentColor.copy(alpha = 0.10f).compositeOver(surfaceColor)
     }
     var expanded by remember(event.id) { mutableStateOf(false) }
+    val animationsOn = rememberAnimationsEnabled()
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(if (animationsOn) RemindlyMotion.Micro else 0),
         label = "eventCardChevronRotation"
     )
 
@@ -175,7 +176,11 @@ fun EventCard(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().animateContentSize(
-                animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
+                animationSpec = if (animationsOn) {
+                    spring(dampingRatio = 0.86f, stiffness = 420f)
+                } else {
+                    tween(0)
+                }
             )
         ) {
             InsetCardAccent(color = accentColor)
@@ -335,8 +340,10 @@ fun EventCard(
 
                 AnimatedVisibility(
                     visible = expanded,
-                    enter = expandVertically(animationSpec = tween(260)) + fadeIn(tween(180)),
-                    exit = shrinkVertically(animationSpec = tween(210)) + fadeOut(tween(130))
+                    enter = expandVertically(animationSpec = tween(if (animationsOn) RemindlyMotion.Standard else 0)) +
+                        fadeIn(tween(if (animationsOn) RemindlyMotion.Micro else 0)),
+                    exit = shrinkVertically(animationSpec = tween(if (animationsOn) RemindlyMotion.Micro else 0)) +
+                        fadeOut(tween(if (animationsOn) RemindlyMotion.Micro else 0))
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         EventCardExpandedContent(
@@ -383,9 +390,10 @@ private fun FavoriteToggleButton(
     onClick: () -> Unit
 ) {
     val description = if (isFavorite) "Remove from favorites" else "Add to favorites"
+    val animationsOn = rememberAnimationsEnabled()
     val heartScale by animateFloatAsState(
         targetValue = if (isFavorite) 1.12f else 1f,
-        animationSpec = spring(dampingRatio = 0.48f, stiffness = 520f),
+        animationSpec = if (animationsOn) spring(dampingRatio = 0.48f, stiffness = 520f) else tween(0),
         label = "favoriteHeartScale"
     )
     Surface(
