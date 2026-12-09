@@ -114,12 +114,14 @@ class CountdownWidget : GlanceAppWidget() {
         }
 
         runCatching {
+            val nextChange = WidgetNextChange.countdownChange(momentMillis, nowMillis, zoneId)
             WidgetRefreshScheduler.report(
                 context,
                 WidgetRefreshScheduler.KIND_COUNTDOWN,
                 GlanceAppWidgetManager(context).getAppWidgetId(id),
-                WidgetNextChange.countdownChange(momentMillis, nowMillis, zoneId),
-                nowMillis
+                nextChange,
+                nowMillis,
+                atEventMoment = nextChange == momentMillis
             )
         }
         return CountdownModel(next?.first, next?.second, display)
