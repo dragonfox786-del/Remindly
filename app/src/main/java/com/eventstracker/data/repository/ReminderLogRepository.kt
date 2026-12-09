@@ -62,6 +62,7 @@ class ReminderLogRepository @Inject constructor(
         }
         return combine(dao.observePending(), eventRepository.getAllEvents(), ticker) { pending, events, now ->
             val byId = events.associateBy { it.id }
+            android.util.Log.d("RemindlyLog", "observeMissed pending=${pending.map { "${it.eventId}/${it.occurrenceMillis}/${it.firedAt}" }} events=${events.size} now=$now")
             pending.mapNotNull { row ->
                 val event = byId[row.eventId] ?: return@mapNotNull null
                 if (!ReminderLogRules.isMissed(row.firedAt, row.occurrenceMillis, now)) return@mapNotNull null
