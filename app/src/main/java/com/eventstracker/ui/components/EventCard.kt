@@ -399,7 +399,7 @@ private fun FavoriteToggleButton(
     Surface(
         onClick = onClick,
         modifier = Modifier
-            .size(40.dp)
+            .size(48.dp)
             .semantics { contentDescription = description },
         shape = CircleShape,
         color = if (isFavorite) {

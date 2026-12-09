@@ -6,6 +6,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selectable
+import androidx.compose.foundation.toggleable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,6 +89,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.eventstracker.ui.permissions.PermissionHelper
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -115,6 +118,8 @@ import com.eventstracker.ui.components.EditorialEyebrow
 import com.eventstracker.ui.components.BlobShape
 import com.eventstracker.ui.components.rememberHaptics
 import com.eventstracker.ui.components.HeaderIconButton
+import com.eventstracker.ui.components.RemindlyMotion
+import com.eventstracker.ui.components.rememberAnimationsEnabled
 import com.eventstracker.ui.components.rememberCategoryPalette
 import com.eventstracker.ui.theme.EVENT_PRESET_COLORS
 import com.eventstracker.ui.theme.EVENT_PRESET_ICONS
@@ -147,6 +152,7 @@ fun AddEditEventScreen(
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val haptics = rememberHaptics()
+    val animationsEnabled = rememberAnimationsEnabled()
     var deleting by remember { mutableStateOf(false) }
 
     val authorize = rememberSensitiveAction()
@@ -354,12 +360,12 @@ fun AddEditEventScreen(
                     val saveDone = uiState.isSaved && !deleting
                     val morph by animateFloatAsState(
                         targetValue = if (saveDone) 1f else 0f,
-                        animationSpec = tween(durationMillis = 320),
+                        animationSpec = tween(durationMillis = if (animationsEnabled) RemindlyMotion.Standard else 0),
                         label = "saveMorph"
                     )
                     val checkScale by animateFloatAsState(
                         targetValue = if (saveDone) 1f else 0f,
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+                        animationSpec = if (animationsEnabled) spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow) else tween(0),
                         label = "saveCheck"
                     )
                     BoxWithConstraints(
@@ -781,9 +787,13 @@ fun AddEditEventScreen(
                                     null
                                 },
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(48.dp)
                                     .clip(BlobShape(lobes = 8, amplitude = 0.06f))
-                                    .clickable { haptics.tick(); viewModel.updateIcon(emoji) }
+                                    .selectable(
+                                        selected = isSelected,
+                                        role = Role.RadioButton,
+                                        onClick = { haptics.tick(); viewModel.updateIcon(emoji) }
+                                    )
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
@@ -823,7 +833,7 @@ fun AddEditEventScreen(
                             val isSelected = uiState.color.equals(hex, ignoreCase = true)
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(48.dp)
                                     .clip(BlobShape(lobes = 8, amplitude = 0.07f))
                                     .background(swatchColor)
                                     .then(
@@ -838,7 +848,11 @@ fun AddEditEventScreen(
                                         }
                                     )
                                     .semantics { contentDescription = colorName }
-                                    .clickable { haptics.tick(); viewModel.updateColor(hex) },
+                                    .selectable(
+                                        selected = isSelected,
+                                        role = Role.RadioButton,
+                                        onClick = { haptics.tick(); viewModel.updateColor(hex) }
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (isSelected) {
@@ -907,13 +921,17 @@ fun AddEditEventScreen(
                                         Color.Transparent
                                     }
                                 )
-                                .clickable { viewModel.updateReminderType(reminder) }
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = { haptics.tick(); viewModel.updateReminderType(reminder) }
+                                )
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
                                 selected = isSelected,
-                                onClick = { haptics.tick(); viewModel.updateReminderType(reminder) }
+                                onClick = null
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
@@ -933,7 +951,11 @@ fun AddEditEventScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { viewModel.toggleFavorite() }
+                        .toggleable(
+                            value = uiState.isFavorite,
+                            role = Role.Switch,
+                            onValueChange = { haptics.tick(); viewModel.toggleFavorite() }
+                        )
                         .padding(vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -981,7 +1003,7 @@ fun AddEditEventScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Switch(
                         checked = uiState.isFavorite,
-                        onCheckedChange = { haptics.tick(); viewModel.toggleFavorite() }
+                        onCheckedChange = null
                     )
                 }
 
@@ -1082,9 +1104,13 @@ private fun CreateCustomCategoryDialog(
                                 null
                             },
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .clickable { selectedIcon = emoji }
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = { selectedIcon = emoji }
+                                )
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(text = emoji, style = MaterialTheme.typography.titleMedium)
@@ -1107,7 +1133,7 @@ private fun CreateCustomCategoryDialog(
                         val isSelected = selectedColor.equals(hex, ignoreCase = true)
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(swatchColor)
                                 .then(
@@ -1122,7 +1148,11 @@ private fun CreateCustomCategoryDialog(
                                     }
                                 )
                                 .semantics { contentDescription = colorName }
-                                .clickable { selectedColor = hex },
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = { selectedColor = hex }
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             if (isSelected) {

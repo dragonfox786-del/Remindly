@@ -13,6 +13,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selectable
+import androidx.compose.foundation.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -110,6 +112,8 @@ import com.eventstracker.ui.components.BottomNavigationBar
 import com.eventstracker.ui.components.DockClearance
 import com.eventstracker.ui.components.EditorialEyebrow
 import com.eventstracker.ui.components.PageHeader
+import com.eventstracker.ui.components.RemindlyMotion
+import com.eventstracker.ui.components.rememberAnimationsEnabled
 import com.eventstracker.ui.components.PastelIconTile
 import com.eventstracker.ui.navigation.Screen
 import com.eventstracker.ui.permissions.PermissionHelper
@@ -592,7 +596,7 @@ fun SettingsScreen(
                             Button(
                                 onClick = { viewModel.enableAutoBackupFromPrompt() },
                                 shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.height(42.dp)
+                                modifier = Modifier.height(48.dp)
                             ) {
                                 Text("Turn on")
                             }
@@ -953,9 +957,13 @@ private fun AddCustomCategoryDialog(
                                 null
                             },
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .clickable { selectedIcon = emoji }
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = { selectedIcon = emoji }
+                                )
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(text = emoji, style = MaterialTheme.typography.titleMedium)
@@ -978,7 +986,7 @@ private fun AddCustomCategoryDialog(
                         val isSelected = selectedColor.equals(hex, ignoreCase = true)
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(swatchColor)
                                 .then(
@@ -993,7 +1001,11 @@ private fun AddCustomCategoryDialog(
                                     }
                                 )
                                 .semantics { contentDescription = colorName }
-                                .clickable { selectedColor = hex },
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = { selectedColor = hex }
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             if (isSelected) {
@@ -1039,13 +1051,12 @@ fun SettingsSection(
     ) {
         EditorialEyebrow(text = title, color = titleColor)
         Spacer(modifier = Modifier.height(10.dp))
-        // Each row is its own surface; the outer clip rounds the first/last rows
-        // to 20dp while rows keep small inner corners and thin gaps.
+        // Separate rounded surfaces create a calm, scannable settings rhythm.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp)),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+                .clip(RoundedCornerShape(22.dp)),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             content()
         }
@@ -1056,8 +1067,9 @@ fun SettingsSection(
 private fun GroupSurface(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(5.dp),
-        color = MaterialTheme.colorScheme.surface
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f))
     ) {
         content()
     }
@@ -1082,16 +1094,25 @@ private fun QuickToggleTile(
     val haptics = com.eventstracker.ui.components.rememberHaptics()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val animationsEnabled = rememberAnimationsEnabled()
+    val motionSpec = androidx.compose.animation.core.tween<Color>(
+        durationMillis = if (animationsEnabled) RemindlyMotion.Micro else 0
+    )
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
+        targetValue = if (pressed && animationsEnabled) 0.975f else 1f,
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = if (animationsEnabled) RemindlyMotion.Micro else 0
+        ),
         label = "quickTileScale"
     )
     val container by animateColorAsState(
         targetValue = if (tile.checked) accent else MaterialTheme.colorScheme.surfaceVariant,
+        animationSpec = motionSpec,
         label = "quickTileContainer"
     )
     val content by animateColorAsState(
         targetValue = if (tile.checked) PastelInk else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = motionSpec,
         label = "quickTileContent"
     )
     val shape = RoundedCornerShape(24.dp)
@@ -1102,13 +1123,18 @@ private fun QuickToggleTile(
                 scaleX = scale
                 scaleY = scale
             }
+            .border(
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                shape
+            )
             .clip(shape)
             .background(container)
-            .clickable(
+            .toggleable(
+                value = tile.checked,
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 role = Role.Switch,
-                onClick = {
+                onValueChange = {
                     haptics.tick()
                     tile.onToggle()
                 }
@@ -1189,15 +1215,16 @@ fun SettingsItem(
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(5.dp),
-        color = MaterialTheme.colorScheme.surface
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(blobModifier)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 11.dp),
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {

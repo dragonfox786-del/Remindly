@@ -333,7 +333,7 @@ private fun FavoriteSuggestionRow(
             Surface(
                 onClick = { haptics.confirm(); onFavoriteClick() },
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .semantics { contentDescription = favoriteDescription },
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)

@@ -113,6 +113,9 @@ fun PageHeader(
     subtitle: String? = null,
     trailing: @Composable (() -> Unit)? = null
 ) {
+    val animationsEnabled = rememberAnimationsEnabled()
+    val subtitleInDuration = if (animationsEnabled) RemindlyMotion.Standard else 0
+    val subtitleOutDuration = if (animationsEnabled) RemindlyMotion.Micro else 0
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
@@ -135,11 +138,11 @@ fun PageHeader(
                 AnimatedContent(
                     targetState = subtitle,
                     transitionSpec = {
-                        (fadeIn(tween(260, delayMillis = 60)) +
-                            slideInVertically(tween(260)) { it / 3 })
+                        (fadeIn(tween(subtitleInDuration, delayMillis = if (animationsEnabled) 40 else 0)) +
+                            slideInVertically(tween(subtitleInDuration)) { if (animationsEnabled) it / 4 else 0 })
                             .togetherWith(
-                                fadeOut(tween(140)) +
-                                    slideOutVertically(tween(140)) { -it / 3 }
+                                fadeOut(tween(subtitleOutDuration)) +
+                                    slideOutVertically(tween(subtitleOutDuration)) { if (animationsEnabled) -it / 4 else 0 }
                             )
                             .using(SizeTransform(clip = false))
                     },
@@ -253,7 +256,7 @@ fun HeaderIconButton(
         onClick = { haptics.tick(); onClick() },
         modifier = modifier
             .pressScale()
-            .size(44.dp)
+            .size(48.dp)
             .semantics { this.contentDescription = contentDescription },
         shape = BlobShape(lobes = 8, amplitude = 0.045f),
         color = containerColor,

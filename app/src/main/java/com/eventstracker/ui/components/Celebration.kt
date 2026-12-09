@@ -216,7 +216,7 @@ fun Modifier.softGlowRing(
         val pulse = transition.animateFloat(
             initialValue = 0.35f,
             targetValue = if (animationsOn) 0.9f else 0.35f,
-            animationSpec = infiniteRepeatable(tween(1800), RepeatMode.Reverse),
+            animationSpec = if (animationsOn) infiniteRepeatable(tween(1800), RepeatMode.Reverse) else tween(0),
             label = "glowPulse"
         )
         this.drawBehind {
