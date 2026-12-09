@@ -26,7 +26,7 @@ import javax.inject.Inject
  *
  *   P=com.eventstracker/com.eventstracker.debug.DebugLabReceiver
  *   adb shell am broadcast -n $P -a com.eventstracker.debug.ADD_EVENT --ei min 3 [--es title LabTest]
- *   adb shell am broadcast -n $P -a com.eventstracker.debug.SET_MODE --es mode alarmclock|exact|exact_wakeup
+ *   adb shell am broadcast -n $P -a com.eventstracker.debug.SET_MODE --es mode auto|alarmclock|exact|exact_wakeup
  *   adb shell am broadcast -n $P -a com.eventstracker.debug.STATUS
  *   adb shell am broadcast -n $P -a com.eventstracker.debug.DELETE_TEST
  *   adb shell am broadcast -n $P -a com.eventstracker.debug.CLEAR_LOG

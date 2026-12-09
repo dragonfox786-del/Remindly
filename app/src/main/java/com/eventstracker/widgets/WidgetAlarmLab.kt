@@ -5,7 +5,8 @@ import android.content.pm.ApplicationInfo
 import android.util.Log
 
 /**
- * How the shared widget alarm is armed, plus a lateness log. Release builds always use [DEFAULT];
+ * How the shared widget alarm is armed, plus a lateness log. Release builds always use [DEFAULT]
+ * (auto);
  * debuggable builds read an override set over adb (see the debug-only DebugLabReceiver), so
  * strategies can be compared on a real phone without rebuilding.
  */
@@ -21,8 +22,23 @@ internal object WidgetAlarmLab {
     /** setAlarmClock(): never deferred by Doze / battery saver; may show an alarm icon. */
     const val MODE_ALARM_CLOCK = "alarmclock"
 
-    const val DEFAULT = MODE_EXACT
-    val MODES = listOf(MODE_EXACT, MODE_EXACT_WAKEUP, MODE_ALARM_CLOCK)
+    /** Production policy: alarm clock at an event moment, non-wakeup exact otherwise. */
+    const val MODE_AUTO = "auto"
+
+    /** setAndAllowWhileIdle(RTC): used when exact alarms are not permitted. */
+    const val MODE_INEXACT = "inexact"
+
+    const val DEFAULT = MODE_AUTO
+    val MODES = listOf(MODE_AUTO, MODE_EXACT, MODE_EXACT_WAKEUP, MODE_ALARM_CLOCK)
+
+    /** The concrete arming method for [mode] (auto/override) at this trigger. Pure. */
+    fun resolve(mode: String, isMoment: Boolean, canExact: Boolean): String = when {
+        // setAlarmClock and setExact* both require the exact-alarm permission.
+        !canExact -> MODE_INEXACT
+        mode == MODE_AUTO -> if (isMoment) MODE_ALARM_CLOCK else MODE_EXACT
+        mode in MODES -> mode
+        else -> if (isMoment) MODE_ALARM_CLOCK else MODE_EXACT
+    }
 
     private const val PREFS = "widget_alarm_lab"
     private const val KEY_MODE = "mode"

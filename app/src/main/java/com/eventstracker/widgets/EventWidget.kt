@@ -168,7 +168,8 @@ class EventWidget : GlanceAppWidget() {
                 WidgetRefreshScheduler.KIND_EVENTS,
                 GlanceAppWidgetManager(context).getAppWidgetId(id),
                 nextChange,
-                nowMillis
+                nowMillis,
+                atEventMoment = nextChange in moments
             )
         }
 

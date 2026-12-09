@@ -25,7 +25,8 @@ object WidgetRefresh {
 }
 
 /**
- * Keeps ONE non-wakeup RTC alarm at the earliest "next change" instant reported by any widget.
+ * Keeps ONE alarm at the earliest "next change" instant reported by any widget (non-wakeup exact,
+ * or an alarm clock when that instant is an event moment; see [WidgetAlarmLab.resolve]).
  * Each widget reports its own instant after loading its model; entries are stored per appWidgetId.
  */
 internal object WidgetRefreshScheduler {
@@ -36,7 +37,9 @@ internal object WidgetRefreshScheduler {
 
     private const val REQUEST_CODE = 7422
     private const val PREFS = "widget_refresh_schedule"
-    private const val KEY_ENTRIES = "entries" // "kind:appWidgetId|millis"
+    // "kind:appWidgetId|millis" or "kind:appWidgetId|millis|m" (m = the instant is an event moment)
+    private const val KEY_ENTRIES = "entries"
+    private const val MOMENT_FLAG = "m"
     private val lock = Any()
 
     private val widgetClasses: Map<String, Class<out GlanceAppWidget>> = mapOf(
@@ -45,23 +48,30 @@ internal object WidgetRefreshScheduler {
         KIND_WISHES to WishesWidget::class.java
     )
 
-    /** Records when [kind]/[appWidgetId] next needs a redraw, then re-arms the shared alarm. */
+    /**
+     * Records when [kind]/[appWidgetId] next needs a redraw, then re-arms the shared alarm.
+     * [atEventMoment] = that instant is an event moment, where a live Chronometer reaches zero.
+     */
     suspend fun report(
         context: Context,
         kind: String,
         appWidgetId: Int,
         nextChangeAtMillis: Long?,
-        nowMillis: Long
-    ) = update(context, "$kind:$appWidgetId", nextChangeAtMillis, nowMillis, record = true)
+        nowMillis: Long,
+        atEventMoment: Boolean = false
+    ) = update(context, "$kind:$appWidgetId", nextChangeAtMillis, atEventMoment, nowMillis, record = true)
 
     /** Recomputes the alarm from stored entries (after a refresh, boot, time change, worker run). */
     suspend fun rearm(context: Context) =
-        update(context, null, null, System.currentTimeMillis(), record = false)
+        update(context, null, null, false, System.currentTimeMillis(), record = false)
+
+    private data class Entry(val millis: Long, val moment: Boolean)
 
     private suspend fun update(
         context: Context,
         key: String?,
         nextChange: Long?,
+        atEventMoment: Boolean,
         nowMillis: Long,
         record: Boolean
     ) {
@@ -85,36 +95,44 @@ internal object WidgetRefreshScheduler {
                 .mapNotNull { raw ->
                     val parts = raw.split('|')
                     val millis = parts.getOrNull(1)?.toLongOrNull()
-                    if (parts.size == 2 && millis != null) parts[0] to millis else null
+                    if ((parts.size == 2 || parts.size == 3) && millis != null) {
+                        parts[0] to Entry(millis, parts.getOrNull(2) == MOMENT_FLAG)
+                    } else {
+                        null
+                    }
                 }
                 .toMap()
                 .toMutableMap()
             if (record && key != null) {
-                if (nextChange != null) entries[key] = nextChange else entries.remove(key)
+                if (nextChange != null) entries[key] = Entry(nextChange, atEventMoment) else entries.remove(key)
             }
             if (liveKeys != null) entries.keys.retainAll(liveKeys)
-            entries.entries.removeAll { it.value <= nowMillis }
+            entries.entries.removeAll { it.value.millis <= nowMillis }
             prefs.edit()
-                .putStringSet(KEY_ENTRIES, entries.map { "${it.key}|${it.value}" }.toSet())
+                .putStringSet(
+                    KEY_ENTRIES,
+                    entries.map { (k, e) -> "$k|${e.millis}" + if (e.moment) "|$MOMENT_FLAG" else "" }.toSet()
+                )
                 .apply()
             val triggerAt: Long? = when {
                 liveKeys != null && liveKeys.isEmpty() -> null
-                entries.isNotEmpty() -> entries.values.minOrNull()
+                entries.isNotEmpty() -> entries.values.minOf { it.millis }
                 // Live widgets exist but none reported yet: fall back to the next local midnight.
                 else -> WidgetNextChange.nextLocalMidnight(nowMillis, ZoneId.systemDefault())
             }
             if (triggerAt != null) {
-                // RTC (not RTC_WAKEUP): never wakes the device. allowWhileIdle is required because
-                // battery saver defers plain background alarms indefinitely (seen on a OnePlus:
-                // policy pushed the tick ~365 days out). Exact when permitted, so the launcher's
-                // Chronometer is replaced right at the event moment instead of running negative
-                // for the inexact window (seen: up to ~2m). Only a few of these fire per day.
+                // allowWhileIdle is required because battery saver defers plain background alarms
+                // indefinitely (seen on a OnePlus: ~365 days out). Even exact allow-while-idle alarms
+                // get an OEM window (OnePlus: up to ~2m), during which a live Chronometer would run
+                // negative; so an event moment uses setAlarmClock (measured on-time, ~40ms), and
+                // midnight / 24h-before switches stay non-wakeup exact. See WidgetAlarmLab.
                 val at = maxOf(triggerAt, nowMillis + 1_000L)
-                val mode = if (PermissionHelper.canScheduleExactAlarms(appContext)) {
-                    WidgetAlarmLab.mode(appContext)
-                } else {
-                    "inexact"
-                }
+                val isMoment = entries.values.any { it.millis == triggerAt && it.moment }
+                val mode = WidgetAlarmLab.resolve(
+                    WidgetAlarmLab.mode(appContext),
+                    isMoment = isMoment,
+                    canExact = PermissionHelper.canScheduleExactAlarms(appContext)
+                )
                 when (mode) {
                     WidgetAlarmLab.MODE_ALARM_CLOCK -> alarmManager.setAlarmClock(
                         AlarmManager.AlarmClockInfo(at, showIntent(appContext)),
@@ -126,7 +144,7 @@ internal object WidgetRefreshScheduler {
                         alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC, at, pendingIntent)
                     else -> alarmManager.setAndAllowWhileIdle(AlarmManager.RTC, at, pendingIntent)
                 }
-                WidgetAlarmLab.recordArmed(appContext, at, mode)
+                WidgetAlarmLab.recordArmed(appContext, at, if (isMoment) "$mode(moment)" else mode)
             } else {
                 alarmManager.cancel(pendingIntent)
             }
