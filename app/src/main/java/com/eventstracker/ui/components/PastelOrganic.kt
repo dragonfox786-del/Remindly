@@ -1,5 +1,11 @@
 package com.eventstracker.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -234,33 +240,39 @@ fun CalendarDateIndicator(
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
-    val shape = when {
-        isSelected -> ScallopShape(lobes = 10, amplitude = 0.05f)
-        isToday -> BlobShape(lobes = 8, amplitude = 0.04f)
-        else -> RoundedCornerShape(16.dp)
-    }
-    val container = when {
-        isSelected -> scheme.primary
-        isToday -> scheme.primaryContainer
-        else -> scheme.surfaceVariant.copy(alpha = 0.45f)
-    }
-    val numberColor = when {
-        isSelected -> scheme.onPrimary
-        isToday -> scheme.onPrimaryContainer
-        else -> scheme.onSurface
-    }
+    val haptics = rememberHaptics()
+    // The selected seal grows in / shrinks out with a spring instead of snapping.
+    val selection by animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "daySelection"
+    )
+    val baseColor by animateColorAsState(
+        targetValue = if (isToday) scheme.primaryContainer else scheme.surfaceVariant.copy(alpha = 0.45f),
+        label = "dayBase"
+    )
+    val numberColor by animateColorAsState(
+        targetValue = when {
+            isSelected -> scheme.onPrimary
+            isToday -> scheme.onPrimaryContainer
+            else -> scheme.onSurface
+        },
+        label = "dayNumber"
+    )
+    val baseShape = if (isToday) BlobShape(lobes = 8, amplitude = 0.04f) else RoundedCornerShape(16.dp)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(46.dp),
+            .height(46.dp)
+            .pressScale(0.9f),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(shape)
-                .background(container)
+                .clip(baseShape)
+                .background(baseColor)
                 .then(
                     if (isToday && !isSelected) {
                         Modifier.border(
@@ -272,7 +284,28 @@ fun CalendarDateIndicator(
                         Modifier
                     }
                 )
-                .clickable { onClick() }
+        )
+        // Morphing selection pill (scallop seal) drawn above the base cell.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val scale = 0.55f + 0.45f * selection
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = selection.coerceIn(0f, 1f)
+                }
+                .clip(ScallopShape(lobes = 10, amplitude = 0.05f))
+                .background(scheme.primary)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(16.dp))
+                .clickable {
+                    haptics.tick()
+                    onClick()
+                }
                 .semantics { this.contentDescription = contentDescription },
             contentAlignment = Alignment.Center
         ) {

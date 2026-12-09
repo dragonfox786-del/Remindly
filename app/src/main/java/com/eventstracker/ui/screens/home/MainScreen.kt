@@ -138,7 +138,11 @@ import com.eventstracker.ui.theme.FavoriteGold
 import com.eventstracker.ui.theme.PastelBlush
 import com.eventstracker.ui.theme.PastelLime
 import com.eventstracker.ui.theme.PastelSky
+import com.eventstracker.ui.util.TimeOfDay
 import com.eventstracker.ui.util.rememberToday
+import com.eventstracker.ui.util.timeOfDayTint
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.luminance
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -159,6 +163,12 @@ fun MainScreen(
     var hasPromptedNotificationPermission by rememberSaveable { mutableStateOf(false) }
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     val today by rememberToday()
+    val timeOfDay = remember(uiState.greeting) { TimeOfDay.fromHour(java.time.LocalTime.now().hour) }
+    val headerFade = remember { Animatable(0f) }
+    LaunchedEffect(uiState.greeting) {
+        headerFade.snapTo(0f)
+        headerFade.animateTo(1f, tween(durationMillis = 900))
+    }
     val todayFormatter = remember { DateTimeFormatter.ofPattern("EEEE · d MMMM", Locale.getDefault()) }
 
     var canScheduleExact by remember { mutableStateOf(PermissionHelper.canScheduleExactAlarms(context)) }
@@ -236,6 +246,10 @@ fun MainScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             PageHeader(
+                modifier = Modifier.graphicsLayer {
+                    alpha = headerFade.value
+                    translationY = (1f - headerFade.value) * 8.dp.toPx()
+                },
                 eyebrow = today.format(todayFormatter),
                 title = uiState.greeting,
                 subtitle = if (!uiState.isLoading) {
@@ -350,6 +364,7 @@ fun MainScreen(
                 ) {
                     item(key = "upcoming_moments_hero") {
                         UpcomingMomentsHero(
+                            timeOfDay = timeOfDay,
                             events = uiState.events,
                             searchQuery = uiState.searchQuery,
                             onNextEventClick = { event -> onNavigateToEditEvent(event.id) },
@@ -412,6 +427,7 @@ fun MainScreen(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun UpcomingMomentsHero(
+    timeOfDay: TimeOfDay,
     events: List<Event>,
     searchQuery: String,
     onNextEventClick: (Event) -> Unit,
@@ -434,6 +450,12 @@ private fun UpcomingMomentsHero(
         label = "heroStrong"
     )
     val todayHero = currentEvent != null && isEventToday(currentEvent)
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dayTint by animateColorAsState(
+        timeOfDayTint(timeOfDay, darkTheme),
+        tween(900),
+        label = "heroTimeOfDay"
+    )
 
     Surface(
         modifier = Modifier
@@ -446,7 +468,7 @@ private fun UpcomingMomentsHero(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .livingGradient(primary = heroSoft, secondary = heroStrong.copy(alpha = 0.5f), wash = heroSoft)
+                .livingGradient(primary = heroSoft, secondary = dayTint, wash = dayTint)
                 .celebrate(
                     active = todayHero,
                     style = ParticleStyle.Hearts,
@@ -465,7 +487,7 @@ private fun UpcomingMomentsHero(
                     .padding(end = 24.dp),
                 size = 132.dp,
                 shape = ScallopShape(lobes = 14, amplitude = 0.07f),
-                color = pastelWash(PastelSky, 0.55f),
+                color = pastelWash(dayTint, 0.6f),
                 rotationMillis = 38_000,
                 clockwise = true,
                 floatDistance = 6.dp,

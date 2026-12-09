@@ -11,6 +11,7 @@ import com.eventstracker.domain.model.ReminderType
 import com.eventstracker.domain.model.TimeFilter
 import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.domain.util.GreetingHelper
+import com.eventstracker.ui.util.TimeOfDay
 import com.eventstracker.domain.util.SmartSuggestion
 import com.eventstracker.domain.util.SuggestionGroup
 import com.eventstracker.domain.util.SuggestionAction
@@ -291,11 +292,7 @@ class HomeViewModel @Inject constructor(
     }
 
     private fun formatGreeting(userName: String, hour: Int = LocalTime.now().hour): String {
-        val base = when (hour) {
-            in 0..11 -> "☀ Good Morning"
-            in 12..17 -> "🌤 Good Afternoon"
-            else -> "🌙 Good Evening"
-        }
+        val base = TimeOfDay.fromHour(hour).greeting
         val trimmedName = userName.trim()
         return if (trimmedName.isNotEmpty()) "$base, $trimmedName" else base
     }

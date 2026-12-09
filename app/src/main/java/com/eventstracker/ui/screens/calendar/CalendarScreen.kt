@@ -2,6 +2,15 @@
 
 package com.eventstracker.ui.screens.calendar
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import com.eventstracker.security.rememberSensitiveAction
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -75,6 +84,16 @@ import com.eventstracker.ui.util.rememberToday
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+/** Horizontal month change: slides in from the side the user is heading toward. */
+private fun AnimatedContentTransitionScope<YearMonth>.monthSlide(): ContentTransform {
+    val forward = targetState > initialState
+    val enter = slideInHorizontally(tween(320)) { w -> if (forward) w / 3 else -w / 3 } +
+        fadeIn(tween(320))
+    val exit = slideOutHorizontally(tween(320)) { w -> if (forward) -w / 3 else w / 3 } +
+        fadeOut(tween(180))
+    return enter togetherWith exit
+}
 
 @Composable
 fun CalendarScreen(
@@ -194,15 +213,21 @@ fun CalendarScreen(
                             modifier = Modifier.weight(1f),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(
-                                text = uiState.selectedMonth.format(monthFormatter),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center
-                            )
+                            AnimatedContent(
+                                targetState = uiState.selectedMonth,
+                                transitionSpec = { monthSlide() },
+                                label = "calendarMonthTitle"
+                            ) { month ->
+                                Text(
+                                    text = month.format(monthFormatter),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                             Text(
                                 text = if (monthEventCount == 0) {
                                     "No moments"
@@ -251,55 +276,61 @@ fun CalendarScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    val daysInMonth = uiState.selectedMonth.lengthOfMonth()
-                    val firstDayOffset = remember(uiState.selectedMonth, uiState.mondayFirst) {
-                        val dayOfWeekValue = uiState.selectedMonth.atDay(1).dayOfWeek.value
-                        if (uiState.mondayFirst) dayOfWeekValue - 1 else dayOfWeekValue % 7
-                    }
+                    AnimatedContent(
+                        targetState = uiState.selectedMonth,
+                        transitionSpec = { monthSlide() },
+                        label = "calendarMonth"
+                    ) { month ->
+                        val daysInMonth = month.lengthOfMonth()
+                        val firstDayOffset = remember(month, uiState.mondayFirst) {
+                            val dayOfWeekValue = month.atDay(1).dayOfWeek.value
+                            if (uiState.mondayFirst) dayOfWeekValue - 1 else dayOfWeekValue % 7
+                        }
 
-                    val calendarDays = (1..daysInMonth).toList()
-                    val paddedDays = List(firstDayOffset) { 0 } + calendarDays
-                    val rowCount = (paddedDays.size + 6) / 7
-                    val gridHeight = (rowCount * 46 + (rowCount - 1).coerceAtLeast(0) * 4).dp
+                        val calendarDays = (1..daysInMonth).toList()
+                        val paddedDays = List(firstDayOffset) { 0 } + calendarDays
+                        val rowCount = (paddedDays.size + 6) / 7
+                        val gridHeight = (rowCount * 46 + (rowCount - 1).coerceAtLeast(0) * 4).dp
 
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(7),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(gridHeight),
-                        userScrollEnabled = false,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        items(paddedDays) { day ->
-                            if (day == 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(46.dp)
-                                )
-                            } else {
-                                val dayDate = uiState.selectedMonth.atDay(day)
-                                val dayEvents = uiState.eventsByDay[day].orEmpty()
-                                val dotColors = dayEvents.map { CategoryColor(it.category, it.color) }.take(3)
-                                val isSelected = dayDate == uiState.selectedDate
-                                val isToday = dayDate == today
-
-                                val dayDescription = if (dayEvents.isEmpty()) {
-                                    "${dayDate.format(dayDescriptionFormatter)}, no events"
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(7),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(gridHeight),
+                            userScrollEnabled = false,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            items(paddedDays) { day ->
+                                if (day == 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(46.dp)
+                                    )
                                 } else {
-                                    "${dayDate.format(dayDescriptionFormatter)}, ${dayEvents.size} event${if (dayEvents.size > 1) "s" else ""}"
-                                }
+                                    val dayDate = month.atDay(day)
+                                    val dayEvents = uiState.eventsByDay[day].orEmpty()
+                                    val dotColors = dayEvents.map { CategoryColor(it.category, it.color) }.take(3)
+                                    val isSelected = dayDate == uiState.selectedDate
+                                    val isToday = dayDate == today
 
-                                CalendarDateIndicator(
-                                    day = day,
-                                    isSelected = isSelected,
-                                    isToday = isToday,
-                                    dotColors = dotColors,
-                                    eventCount = dayEvents.size,
-                                    onClick = { viewModel.selectDate(dayDate) },
-                                    contentDescription = dayDescription
-                                )
+                                    val dayDescription = if (dayEvents.isEmpty()) {
+                                        "${dayDate.format(dayDescriptionFormatter)}, no events"
+                                    } else {
+                                        "${dayDate.format(dayDescriptionFormatter)}, ${dayEvents.size} event${if (dayEvents.size > 1) "s" else ""}"
+                                    }
+
+                                    CalendarDateIndicator(
+                                        day = day,
+                                        isSelected = isSelected,
+                                        isToday = isToday,
+                                        dotColors = dotColors,
+                                        eventCount = dayEvents.size,
+                                        onClick = { viewModel.selectDate(dayDate) },
+                                        contentDescription = dayDescription
+                                    )
+                                }
                             }
                         }
                     }
