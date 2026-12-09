@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -14,11 +18,14 @@ import androidx.glance.action.Action
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity as appWidgetActionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.state.updateAppWidgetState
+import androidx.glance.currentState
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
@@ -29,6 +36,8 @@ import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
+import androidx.glance.state.GlanceStateDefinition
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -48,9 +57,27 @@ class WishesWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(ONE_ROW, TWO_ROWS, THREE_ROWS))
 
+    override val stateDefinition: GlanceStateDefinition<*>? = PreferencesGlanceStateDefinition
+
+    private class WishesModel(val todays: List<Event>, val next: Upcoming?)
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val initial = loadModel(context, id)
+        provideContent {
+            // Glance 1.0 keeps a live session and only recomposes on update(); reload data from
+            // inside the composition, keyed on the refresh tick bumped by refreshAll().
+            val tick = currentState<Preferences>()[KEY_TICK]
+            val model by produceState(initial, tick) {
+                value = loadModel(context, id)
+            }
+            WishesContent(context, model.todays, model.next)
+        }
+    }
+
+    private suspend fun loadModel(context: Context, id: GlanceId): WishesModel {
         val zoneId = ZoneId.systemDefault()
-        val today = LocalDate.now(zoneId)
+        val nowMillis = System.currentTimeMillis()
+        val today = EventDateUtils.instantToLocalDate(nowMillis, zoneId)
         val entryPoint = EntryPointAccessors.fromApplication(
             context.applicationContext,
             EventWidget.WidgetEntryPoint::class.java
@@ -74,7 +101,17 @@ class WishesWidget : GlanceAppWidget() {
             null
         }
 
-        provideContent { WishesContent(context, todays, next) }
+        // Everything shown is date-based ("Today", "in N days"), so only local midnight changes it.
+        runCatching {
+            WidgetRefreshScheduler.report(
+                context,
+                WidgetRefreshScheduler.KIND_WISHES,
+                GlanceAppWidgetManager(context).getAppWidgetId(id),
+                WidgetNextChange.nextLocalMidnight(nowMillis, zoneId),
+                nowMillis
+            )
+        }
+        return WishesModel(todays, next)
     }
 
     @Composable
@@ -230,6 +267,20 @@ class WishesWidget : GlanceAppWidget() {
         private val ONE_ROW = DpSize(250.dp, 57.dp)
         private val TWO_ROWS = DpSize(250.dp, 110.dp)
         private val THREE_ROWS = DpSize(250.dp, 160.dp)
+
+        private val KEY_TICK = longPreferencesKey("wishes_widget_refresh_tick")
+
+        /** Reloads every wishes widget, including ones whose Glance session is still running. */
+        suspend fun refreshAll(context: Context) {
+            val manager = GlanceAppWidgetManager(context)
+            val now = System.currentTimeMillis()
+            manager.getGlanceIds(WishesWidget::class.java).forEach { glanceId ->
+                runCatching {
+                    updateAppWidgetState(context, glanceId) { prefs -> prefs[KEY_TICK] = now }
+                    WishesWidget().update(context, glanceId)
+                }
+            }
+        }
     }
 }
 

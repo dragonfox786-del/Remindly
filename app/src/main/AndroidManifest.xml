@@ -92,7 +92,7 @@
         </activity>
 
         <receiver
-            android:name=".widgets.CountdownRefreshReceiver"
+            android:name=".widgets.WidgetRefreshReceiver"
             android:exported="false" />
 
         <receiver

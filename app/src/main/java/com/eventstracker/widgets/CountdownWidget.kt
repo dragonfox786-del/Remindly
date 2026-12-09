@@ -114,11 +114,11 @@ class CountdownWidget : GlanceAppWidget() {
         }
 
         runCatching {
-            CountdownRefresh.sync(
+            WidgetRefreshScheduler.report(
                 context,
+                WidgetRefreshScheduler.KIND_COUNTDOWN,
                 GlanceAppWidgetManager(context).getAppWidgetId(id),
-                display is CountdownDisplay.Hours,
-                momentMillis?.minus(HOURS_WINDOW_MILLIS),
+                WidgetNextChange.countdownChange(momentMillis, nowMillis, zoneId),
                 nowMillis
             )
         }
@@ -261,7 +261,6 @@ class CountdownWidget : GlanceAppWidget() {
     }
 
     companion object {
-        private const val HOURS_WINDOW_MILLIS = 24L * 60 * 60 * 1000
         private val COMPACT_SIZE = DpSize(57.dp, 57.dp)
         private val WIDE_SIZE = DpSize(120.dp, 57.dp)
 
