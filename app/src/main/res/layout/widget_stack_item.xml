@@ -6,7 +6,8 @@
     android:background="@drawable/widget_stack_card"
     android:gravity="center"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:paddingHorizontal="8dp"
+    android:paddingVertical="14dp">
 
     <TextView
         android:id="@+id/widget_stack_emoji"
@@ -17,15 +18,8 @@
     <!-- Short names: one line. -->
     <TextView
         android:id="@+id/widget_stack_title"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:ellipsize="end"
-        android:gravity="center"
-        android:singleLine="true"
-        android:textColor="@color/widget_stack_ink"
-        android:textSize="15sp"
-        android:textStyle="bold" />
+        style="@style/WidgetStackTitlePart"
+        android:layout_marginTop="4dp" />
 
     <!-- Long names: three pieces that slide in one after another. A real marquee only runs on the
          one focused text in a widget, which in a stack is often a hidden card, so this flipper is

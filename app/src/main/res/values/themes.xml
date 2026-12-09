@@ -12,12 +12,16 @@
     <!-- One sliding piece of a long event name on a Stack widget card. -->
     <style name="WidgetStackTitlePart">
         <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">wrap_content</item>
+        <!-- Fixed height: auto-size needs a bounded box. Shrinks 15sp to 10sp to fit one line. -->
+        <item name="android:layout_height">22dp</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">10sp</item>
+        <item name="android:autoSizeMaxTextSize">15sp</item>
+        <item name="android:autoSizeStepGranularity">1sp</item>
         <item name="android:ellipsize">end</item>
         <item name="android:gravity">center</item>
-        <item name="android:singleLine">true</item>
+        <item name="android:maxLines">1</item>
         <item name="android:textColor">@color/widget_stack_ink</item>
-        <item name="android:textSize">15sp</item>
         <item name="android:textStyle">bold</item>
     </style>
 </resources>

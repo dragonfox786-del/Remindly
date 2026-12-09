@@ -10,8 +10,11 @@ import kotlin.math.abs
 object TitleChunks {
     const val PARTS = 3
 
-    /** Names up to this many characters fit on one card line and are shown as-is. */
-    const val FITS = 14
+    /**
+     * Names up to this many characters fit on one (narrow) card line at the auto-size minimum and
+     * are shown as-is. Measured on a OnePlus 2x2 stack card.
+     */
+    const val FITS = 11
 
     /**
      * null when [title] fits; otherwise exactly [PARTS] non-empty pieces. Each cut is made at the

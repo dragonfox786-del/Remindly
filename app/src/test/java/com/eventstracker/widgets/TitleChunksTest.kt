@@ -10,7 +10,7 @@ class TitleChunksTest {
     @Test
     fun `short names are not split`() {
         assertNull(TitleChunks.split("Maya"))
-        assertNull(TitleChunks.split("Exactly14chars"))
+        assertNull(TitleChunks.split("SHUBHAM WAN"))
     }
 
     @Test
