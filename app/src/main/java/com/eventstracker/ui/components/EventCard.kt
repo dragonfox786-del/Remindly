@@ -120,7 +120,7 @@ fun EventCard(
     val accentColor = CategoryColor(event.category, event.color)
     val surfaceColor = MaterialTheme.colorScheme.surface
     val tintedContainer = remember(accentColor, surfaceColor) {
-        accentColor.copy(alpha = 0.10f).compositeOver(surfaceColor)
+        accentColor.copy(alpha = 0.055f).compositeOver(surfaceColor)
     }
     var expanded by remember(event.id) { mutableStateOf(false) }
     val animationsOn = rememberAnimationsEnabled()
@@ -167,12 +167,12 @@ fun EventCard(
                 durationMillis = 3_200
             )
             .fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = tintedContainer
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp, pressedElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().animateContentSize(
@@ -197,7 +197,7 @@ fun EventCard(
                 ) {
                     // Date rail: event glyph, then day / month / weekday of the next occurrence.
                     Column(
-                        modifier = Modifier.width(58.dp),
+                        modifier = Modifier.width(54.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         // Category identity: deterministic pastel soft surface,
@@ -211,7 +211,7 @@ fun EventCard(
                         PastelIconTile(
                             emoji = event.effectiveIcon(),
                             containerColor = tileContainer,
-                            size = 54.dp,
+                            size = 50.dp,
                             shape = CardBlobShape
                         )
                         Spacer(modifier = Modifier.height(8.dp))

@@ -412,8 +412,8 @@ private fun WelcomePersonalizationStep(
         Spacer(modifier = Modifier.height(12.dp))
 
         Surface(
-            modifier = Modifier.size(84.dp),
-            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.size(80.dp),
+            shape = RoundedCornerShape(26.dp),
             color = BirthdayOrange.copy(alpha = 0.16f)
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -439,7 +439,7 @@ private fun WelcomePersonalizationStep(
             textAlign = TextAlign.Center
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
         OutlinedTextField(
             value = userName,

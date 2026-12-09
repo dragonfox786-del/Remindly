@@ -480,10 +480,10 @@ private fun UpcomingMomentsHero(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .softGlowRing(active = todayHero, color = heroStrong, cornerRadius = 32.dp),
-        shape = RoundedCornerShape(32.dp),
+            .softGlowRing(active = todayHero, color = heroStrong, cornerRadius = 28.dp),
+        shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
-        shadowElevation = 2.dp
+        shadowElevation = 1.dp
     ) {
         Box(
             modifier = Modifier

@@ -197,12 +197,12 @@ fun CalendarScreen(
             // Polished month surface: custom month navigation, weekday row, rounded-square days.
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(32.dp),
+                shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
-                shadowElevation = 1.dp
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.82f)),
+                shadowElevation = 0.dp
             ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -269,8 +269,8 @@ fun CalendarScreen(
                         weekdayHeaders.forEach { day ->
                             Text(
                                 text = day.uppercase(),
-                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.55.sp),
+                                fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f),
                                 textAlign = TextAlign.Center,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
