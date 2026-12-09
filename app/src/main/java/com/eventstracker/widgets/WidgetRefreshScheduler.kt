@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import com.eventstracker.ui.permissions.PermissionHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -105,12 +106,15 @@ internal object WidgetRefreshScheduler {
             if (triggerAt != null) {
                 // RTC (not RTC_WAKEUP): never wakes the device. allowWhileIdle is required because
                 // battery saver defers plain background alarms indefinitely (seen on a OnePlus:
-                // policy pushed the tick ~365 days out). No exact-alarm permission needed.
-                alarmManager.setAndAllowWhileIdle(
-                    AlarmManager.RTC,
-                    maxOf(triggerAt, nowMillis + 1_000L),
-                    pendingIntent
-                )
+                // policy pushed the tick ~365 days out). Exact when permitted, so the launcher's
+                // Chronometer is replaced right at the event moment instead of running negative
+                // for the inexact window (seen: up to ~2m). Only a few of these fire per day.
+                val at = maxOf(triggerAt, nowMillis + 1_000L)
+                if (PermissionHelper.canScheduleExactAlarms(appContext)) {
+                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC, at, pendingIntent)
+                } else {
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC, at, pendingIntent)
+                }
             } else {
                 alarmManager.cancel(pendingIntent)
             }
