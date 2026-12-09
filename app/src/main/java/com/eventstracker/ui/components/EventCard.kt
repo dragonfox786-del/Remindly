@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.eventstracker.ui.components
 
 import android.content.Context
@@ -137,8 +139,16 @@ fun EventCard(
     val reminderBadgeText = display.reminderBadgeText
     val turnsAge = display.turnsAge
 
+    // Card(onClick) keeps the press ripple clipped to the rounded shape (a bare
+    // .clickable drew a square highlight outside the corners). pressScale comes first
+    // so the glow and confetti shrink together with the card instead of leaving a gap.
     Card(
+        onClick = {
+            haptics.tick()
+            expanded = !expanded
+        },
         modifier = modifier
+            .pressScale()
             .softGlowRing(active = display.isToday, color = accentColor)
             .celebrate(
                 active = display.isToday,
@@ -147,12 +157,7 @@ fun EventCard(
                 particleCount = 30,
                 durationMillis = 3_200
             )
-            .pressScale()
-            .fillMaxWidth()
-            .clickable {
-                haptics.tick()
-                expanded = !expanded
-            },
+            .fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(
             containerColor = tintedContainer

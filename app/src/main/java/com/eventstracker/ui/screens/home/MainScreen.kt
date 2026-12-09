@@ -1,4 +1,7 @@
-@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@file:OptIn(
+    androidx.compose.foundation.ExperimentalFoundationApi::class,
+    androidx.compose.material3.ExperimentalMaterial3Api::class
+)
 
 package com.eventstracker.ui.screens.home
 
@@ -897,10 +900,11 @@ private fun FavoriteHighlightsSection(
             items(favorites, key = { "fav_highlight_${it.id}" }) { event ->
                 val accentColor = CategoryColor(event.category, event.color)
                 Card(
+                    onClick = { onFavoriteClick(event) },
                     modifier = Modifier
                         .animateItemPlacement()
-                        .width(176.dp)
-                        .clickable { onFavoriteClick(event) },
+                        .pressScale()
+                        .width(176.dp),
                     shape = RoundedCornerShape(26.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surface
