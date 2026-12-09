@@ -7,7 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -716,7 +716,12 @@ private fun ContactCandidateCard(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (candidate.alreadyImported) 0.65f else 1f)
-            .clickable(enabled = !candidate.alreadyImported, onClick = onToggle),
+            .toggleable(
+                value = isSelected,
+                enabled = !candidate.alreadyImported,
+                role = Role.Checkbox,
+                onValueChange = { onToggle() }
+            ),
         shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(
@@ -737,7 +742,7 @@ private fun ContactCandidateCard(
         ) {
             Checkbox(
                 checked = isSelected,
-                onCheckedChange = { onToggle() },
+                onCheckedChange = null,
                 enabled = !candidate.alreadyImported
             )
 
@@ -835,7 +840,12 @@ private fun CalendarCandidateCard(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (candidate.alreadyImported) 0.65f else 1f)
-            .clickable(enabled = !candidate.alreadyImported, onClick = onToggle),
+            .toggleable(
+                value = isSelected,
+                enabled = !candidate.alreadyImported,
+                role = Role.Checkbox,
+                onValueChange = { onToggle() }
+            ),
         shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(
@@ -856,7 +866,7 @@ private fun CalendarCandidateCard(
         ) {
             Checkbox(
                 checked = isSelected,
-                onCheckedChange = { onToggle() },
+                onCheckedChange = null,
                 enabled = !candidate.alreadyImported
             )
 

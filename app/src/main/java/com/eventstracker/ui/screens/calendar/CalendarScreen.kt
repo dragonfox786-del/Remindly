@@ -423,7 +423,8 @@ fun CalendarScreen(
                 ) {
                     itemsIndexed(uiState.selectedDateEvents, key = { _, item -> item.id }) { index, event ->
                         EventCard(
-                            modifier = Modifier.animateItemPlacement().staggeredAppear(index),
+                            modifier = (if (animationsEnabled) Modifier.animateItemPlacement() else Modifier)
+                                .staggeredAppear(index),
                             event = event,
                             onClick = { onNavigateToEditEvent(event.id) },
                             onFavoriteClick = { viewModel.toggleFavorite(event) },

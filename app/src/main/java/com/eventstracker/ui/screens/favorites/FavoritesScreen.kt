@@ -68,6 +68,7 @@ import com.eventstracker.ui.components.MetaPill
 import com.eventstracker.ui.components.OrganicBlob
 import com.eventstracker.ui.components.pastelWash
 import com.eventstracker.ui.components.PageHeader
+import com.eventstracker.ui.components.rememberAnimationsEnabled
 import com.eventstracker.ui.components.ScallopBadge
 import com.eventstracker.ui.components.SectionHeading
 import com.eventstracker.ui.components.WishGeneratorDialog
@@ -91,6 +92,7 @@ fun FavoritesScreen(
     viewModel: FavoritesViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val animationsEnabled = rememberAnimationsEnabled()
     val authorize = rememberSensitiveAction()
     var eventToDelete by remember { mutableStateOf<Event?>(null) }
     var wishesTargetEvent by remember { mutableStateOf<Event?>(null) }
@@ -209,7 +211,7 @@ fun FavoritesScreen(
 
                         items(uiState.suggestions, key = { "suggestion_${it.id}" }) { event ->
                             FavoriteSuggestionRow(
-                                modifier = Modifier.animateItemPlacement(),
+                                modifier = if (animationsEnabled) Modifier.animateItemPlacement() else Modifier,
                                 event = event,
                                 formattedDate = EventDateUtils.nextOccurrenceDate(event, suggestionToday)
                                     .format(suggestionFormatter),
@@ -266,7 +268,8 @@ fun FavoritesScreen(
 
                     itemsIndexed(uiState.events, key = { _, item -> item.id }) { index, event ->
                         EventCard(
-                            modifier = Modifier.animateItemPlacement().staggeredAppear(index),
+                            modifier = (if (animationsEnabled) Modifier.animateItemPlacement() else Modifier)
+                                .staggeredAppear(index),
                             event = event,
                             onClick = { onNavigateToEditEvent(event.id) },
                             onFavoriteClick = { viewModel.toggleFavorite(event) },
