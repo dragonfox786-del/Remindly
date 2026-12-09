@@ -87,7 +87,8 @@ private class EventCardDisplay(
     val weekday: String,
     val countdownText: String,
     val reminderBadgeText: String,
-    val turnsAge: Int?
+    val turnsAge: Int?,
+    val isToday: Boolean
 )
 
 /**
@@ -127,7 +128,8 @@ fun EventCard(
             weekday = displayDate.format(WEEKDAY_FORMATTER),
             countdownText = EventDateUtils.getDetailedCountdownText(event),
             reminderBadgeText = ReminderTriggers.cardLabel(event),
-            turnsAge = EventDateUtils.turnsAge(event)
+            turnsAge = EventDateUtils.turnsAge(event),
+            isToday = displayDate == java.time.LocalDate.now()
         )
     }
     val formattedDate = display.formattedDate
@@ -137,6 +139,14 @@ fun EventCard(
 
     Card(
         modifier = modifier
+            .softGlowRing(active = display.isToday, color = accentColor)
+            .celebrate(
+                active = display.isToday,
+                style = ParticleStyle.Confetti,
+                trigger = event.id,
+                particleCount = 30,
+                durationMillis = 3_200
+            )
             .pressScale()
             .fillMaxWidth()
             .clickable {

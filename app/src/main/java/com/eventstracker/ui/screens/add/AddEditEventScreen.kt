@@ -99,6 +99,17 @@ import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
 import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.util.EventDateUtils
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.lerp
+import com.eventstracker.ui.components.ParticleStyle
+import com.eventstracker.ui.components.celebrate
+import kotlinx.coroutines.delay
 import com.eventstracker.ui.components.AccentTile
 import com.eventstracker.ui.components.EditorialEyebrow
 import com.eventstracker.ui.components.BlobShape
@@ -136,6 +147,7 @@ fun AddEditEventScreen(
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val haptics = rememberHaptics()
+    var deleting by remember { mutableStateOf(false) }
 
     val authorize = rememberSensitiveAction()
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -174,8 +186,14 @@ fun AddEditEventScreen(
 
     LaunchedEffect(uiState.isSaved) {
         if (uiState.isSaved) {
-            haptics.confirm()
-            onNavigateBack()
+            if (deleting) {
+                onNavigateBack()
+            } else {
+                // Let the save button finish morphing into a check before leaving.
+                haptics.confirm()
+                delay(450)
+                onNavigateBack()
+            }
         }
     }
 
@@ -212,6 +230,7 @@ fun AddEditEventScreen(
                     onClick = {
                         authorize("Delete event") {
                             haptics.reject()
+                            deleting = true
                             viewModel.deleteEvent()
                             showDeleteDialog = false
                         }
@@ -310,6 +329,12 @@ fun AddEditEventScreen(
     }
 
     Scaffold(
+        modifier = Modifier.celebrate(
+            active = uiState.isSaved && !deleting && !uiState.isEditing,
+            style = ParticleStyle.Confetti,
+            particleCount = 36,
+            durationMillis = 1_800
+        ),
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             Surface(
@@ -326,30 +351,63 @@ fun AddEditEventScreen(
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp, vertical = 12.dp)
                 ) {
-                    Button(
-                        onClick = { haptics.tick(); viewModel.saveEvent() },
-                        enabled = !uiState.isSaving,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        shape = RoundedCornerShape(20.dp)
+                    val saveDone = uiState.isSaved && !deleting
+                    val morph by animateFloatAsState(
+                        targetValue = if (saveDone) 1f else 0f,
+                        animationSpec = tween(durationMillis = 320),
+                        label = "saveMorph"
+                    )
+                    val checkScale by animateFloatAsState(
+                        targetValue = if (saveDone) 1f else 0f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+                        label = "saveCheck"
+                    )
+                    BoxWithConstraints(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
                     ) {
-                        if (uiState.isSaving) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (uiState.isEditing) "Update Event" else "Save Event",
-                                style = MaterialTheme.typography.labelLarge
-                            )
+                        Button(
+                            onClick = {
+                                if (!uiState.isSaving && !uiState.isSaved) {
+                                    haptics.tick()
+                                    viewModel.saveEvent()
+                                }
+                            },
+                            enabled = !uiState.isSaving,
+                            modifier = Modifier
+                                .width(lerp(maxWidth, 56.dp, morph))
+                                .height(56.dp),
+                            shape = RoundedCornerShape(lerp(20.dp, 28.dp, morph)),
+                            contentPadding = PaddingValues(horizontal = if (saveDone) 0.dp else 24.dp)
+                        ) {
+                            if (saveDone) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Saved",
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .graphicsLayer {
+                                            scaleX = checkScale
+                                            scaleY = checkScale
+                                        }
+                                )
+                            } else if (uiState.isSaving) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (uiState.isEditing) "Update Event" else "Save Event",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
                         }
                     }
                 }

@@ -106,6 +106,15 @@ import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.domain.util.SmartSuggestion
 import com.eventstracker.domain.util.SuggestionGroup
 import com.eventstracker.domain.util.SuggestionAction
+import androidx.compose.animation.animateColorAsState
+import com.eventstracker.domain.model.EventCategory
+import com.eventstracker.ui.components.BlobCharacter
+import com.eventstracker.ui.components.ParticleStyle
+import com.eventstracker.ui.components.celebrate
+import com.eventstracker.ui.components.isEventToday
+import com.eventstracker.ui.components.livingGradient
+import com.eventstracker.ui.components.rememberCategoryPalette
+import com.eventstracker.ui.components.softGlowRing
 import com.eventstracker.ui.components.AccentTile
 import com.eventstracker.ui.components.CategoryColor
 import com.eventstracker.ui.components.CategoryColor
@@ -413,15 +422,39 @@ private fun UpcomingMomentsHero(
     val nextDateFormatter = remember { DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()) }
     val pages = remember(events) { events.take(HERO_MAX_PAGES) }
 
+    // Pager state lives here so the blobs can parallax against the swipe and the
+    // background can follow the category of the page in view.
+    val pagerState = rememberPagerState(pageCount = { pages.size })
+    val currentEvent = pages.getOrNull(pagerState.currentPage)
+    val heroPalette = rememberCategoryPalette(currentEvent?.category ?: EventCategory.ANNIVERSARY)
+    val heroSoft by animateColorAsState(heroPalette.soft, tween(700), label = "heroSoft")
+    val heroStrong by animateColorAsState(
+        CategoryColor(currentEvent?.category ?: EventCategory.ANNIVERSARY, currentEvent?.color),
+        tween(700),
+        label = "heroStrong"
+    )
+    val todayHero = currentEvent != null && isEventToday(currentEvent)
+
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .softGlowRing(active = todayHero, color = heroStrong, cornerRadius = 32.dp),
         shape = RoundedCornerShape(32.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
         shadowElevation = 2.dp
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            // Pager state lives here so the blobs can parallax against the swipe.
-            val pagerState = rememberPagerState(pageCount = { pages.size })
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .livingGradient(primary = heroSoft, secondary = heroStrong.copy(alpha = 0.5f), wash = heroSoft)
+                .celebrate(
+                    active = todayHero,
+                    style = ParticleStyle.Hearts,
+                    loop = true,
+                    particleCount = 22,
+                    durationMillis = 7_000
+                )
+        ) {
             val pagerPosition = { pagerState.currentPage + pagerState.currentPageOffsetFraction }
 
             // Soft organic pastel blobs, clipped to the panel corners. Each one slowly
@@ -709,7 +742,12 @@ private fun HeroPageContent(
                 }
             }
 
-            Surface(
+            if (nextEvent == null) {
+                BlobCharacter(
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                    size = 76.dp
+                )
+            } else Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
             ) {

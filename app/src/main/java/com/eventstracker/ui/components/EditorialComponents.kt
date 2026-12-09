@@ -321,12 +321,9 @@ fun EmptyState(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            AccentTile(
-                emoji = emoji,
-                icon = icon,
-                accentColor = accentColor,
-                size = 64.dp,
-                corner = 20.dp
+            BlobCharacter(
+                color = accentColor?.copy(alpha = 0.28f) ?: MaterialTheme.colorScheme.primaryContainer,
+                size = 96.dp
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -343,9 +340,10 @@ fun EmptyState(
             )
             if (actionLabel != null && onActionClick != null) {
                 Spacer(modifier = Modifier.height(8.dp))
+                val haptics = rememberHaptics()
                 Button(
-                    onClick = onActionClick,
-                    modifier = Modifier.height(48.dp),
+                    onClick = { haptics.tick(); onActionClick() },
+                    modifier = Modifier.pressScale().height(48.dp),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Text(text = actionLabel)
