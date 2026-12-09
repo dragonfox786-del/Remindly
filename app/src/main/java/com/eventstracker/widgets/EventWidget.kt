@@ -534,13 +534,20 @@ class EventWidget : GlanceAppWidget() {
         val moment = EventDateUtils.occurrenceToInstantMillis(date.atTime(eventTime), zoneId)
         val remaining = moment - nowMillis
         if (remaining > 0L && remaining < 24 * 60 * 60_000L) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "⏳ ",
                     style = TextStyle(fontSize = fontSize, fontWeight = fontWeight, color = color),
                     maxLines = 1
                 )
-                CountdownChronometer(context, moment, color, fontSize.value)
+                CountdownChronometer(
+                    context = context,
+                    momentMillis = moment,
+                    color = color,
+                    textSizeSp = fontSize.value,
+                    modifier = GlanceModifier.defaultWeight(),
+                    centered = false
+                )
             }
         } else {
             val days = java.time.temporal.ChronoUnit.DAYS.between(today, date)

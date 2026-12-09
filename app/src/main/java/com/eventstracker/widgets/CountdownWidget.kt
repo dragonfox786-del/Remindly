@@ -134,12 +134,17 @@ class CountdownWidget : GlanceAppWidget() {
                     Text(text = "🎉", style = TextStyle(fontSize = 22.sp, color = accent.onScallop))
                 }
                 is CountdownDisplay.Hours -> {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         CountdownChronometer(
                             context = context,
                             momentMillis = display.momentMillis,
                             color = accent.onScallop,
-                            textSizeSp = if (size >= 56.dp) 11f else 10f
+                            textSizeSp = if (size >= 56.dp) 11f else 10f,
+                            modifier = GlanceModifier.fillMaxWidth(),
+                            centered = true
                         )
                         Text(
                             text = "left",
