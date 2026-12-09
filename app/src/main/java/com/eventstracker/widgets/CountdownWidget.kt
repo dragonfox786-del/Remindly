@@ -2,6 +2,9 @@ package com.eventstracker.widgets
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -18,6 +21,8 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.getAppWidgetState
+import androidx.glance.appwidget.state.updateAppWidgetState
+import androidx.glance.currentState
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
@@ -51,6 +56,32 @@ class CountdownWidget : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*>? = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val initial = loadModel(
+            context,
+            id,
+            getAppWidgetState(context, PreferencesGlanceStateDefinition, id)[KEY_EVENT_ID]
+        )
+        provideContent {
+            // Glance 1.0 keeps a live session for a while and only recomposes on update(), without
+            // re-running provideGlance. So the data must be reloaded from inside the composition,
+            // keyed on the widget state (chosen event + refresh tick) that callers bump.
+            val prefs = currentState<Preferences>()
+            val selectedId = prefs[KEY_EVENT_ID]
+            val tick = prefs[KEY_TICK]
+            val model by produceState(initial, selectedId, tick) {
+                value = loadModel(context, id, selectedId)
+            }
+            CountdownContent(context, model.event, model.date, model.display)
+        }
+    }
+
+    private class CountdownModel(
+        val event: Event?,
+        val date: LocalDate?,
+        val display: CountdownDisplay?
+    )
+
+    private suspend fun loadModel(context: Context, id: GlanceId, selectedId: Long?): CountdownModel {
         val zoneId = ZoneId.systemDefault()
         val nowMillis = System.currentTimeMillis()
         val today = EventDateUtils.instantToLocalDate(nowMillis, zoneId)
@@ -60,7 +91,6 @@ class CountdownWidget : GlanceAppWidget() {
         )
         val events = entryPoint.eventRepository().getAllEventsOnce()
 
-        val selectedId = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)[KEY_EVENT_ID]
         val chosen = selectedId
             ?.let { sel -> events.firstOrNull { it.id == sel } }
             ?.let { it to EventDateUtils.nextOccurrenceDate(it, today, zoneId) }
@@ -77,8 +107,10 @@ class CountdownWidget : GlanceAppWidget() {
             val eventTime = EventDateUtils.toLocalDateTime(event.date).toLocalTime()
             EventDateUtils.occurrenceToInstantMillis(date.atTime(eventTime), zoneId)
         }
-        val display = next?.let { (_, date) ->
-            CountdownFormat.compute(momentMillis!!, date, today, nowMillis)
+        val display = if (next != null && momentMillis != null) {
+            CountdownFormat.compute(momentMillis, next.second, today, nowMillis)
+        } else {
+            null
         }
 
         runCatching {
@@ -90,10 +122,7 @@ class CountdownWidget : GlanceAppWidget() {
                 nowMillis
             )
         }
-
-        provideContent {
-            CountdownContent(context, next?.first, next?.second, display)
-        }
+        return CountdownModel(next?.first, next?.second, display)
     }
 
     @Composable
@@ -238,6 +267,21 @@ class CountdownWidget : GlanceAppWidget() {
 
         /** Per-widget chosen event id (absent = automatic next upcoming event). */
         val KEY_EVENT_ID = longPreferencesKey("countdown_event_id")
+
+        /** Bumped by [refreshAll] so a live Glance session reloads its data. */
+        private val KEY_TICK = longPreferencesKey("countdown_refresh_tick")
+
+        /** Reloads every countdown widget, including ones whose Glance session is still running. */
+        suspend fun refreshAll(context: Context) {
+            val manager = GlanceAppWidgetManager(context)
+            val now = System.currentTimeMillis()
+            manager.getGlanceIds(CountdownWidget::class.java).forEach { glanceId ->
+                runCatching {
+                    updateAppWidgetState(context, glanceId) { prefs -> prefs[KEY_TICK] = now }
+                    CountdownWidget().update(context, glanceId)
+                }
+            }
+        }
     }
 }
 

@@ -6,7 +6,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -104,7 +103,7 @@ class CountdownRefreshReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext
         CoroutineScope(Dispatchers.Default).launch {
             try {
-                CountdownWidget().updateAll(appContext)
+                CountdownWidget.refreshAll(appContext)
             } catch (_: Exception) {
             } finally {
                 pending.finish()

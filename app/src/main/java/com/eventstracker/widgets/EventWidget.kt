@@ -488,7 +488,7 @@ class EventWidget : GlanceAppWidget() {
             } catch (_: Exception) {
             }
             try {
-                CountdownWidget().updateAll(context)
+                CountdownWidget.refreshAll(context)
             } catch (_: Exception) {
             }
             try {
