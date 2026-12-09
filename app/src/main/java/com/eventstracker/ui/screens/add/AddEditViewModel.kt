@@ -13,6 +13,7 @@ import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
 import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.domain.util.ReminderSelection
 import com.eventstracker.notifications.CountdownNotificationManager
 import com.eventstracker.notifications.ReminderScheduler
 import com.eventstracker.widgets.EventWidget
@@ -36,7 +37,10 @@ data class AddEditUiState(
     val date: Long = EventDateUtils.toLocalEventMillis(LocalDate.now()),
     val notes: String = "",
     val isFavorite: Boolean = false,
-    val reminderType: ReminderType = ReminderType.DEFAULT,
+    /** Minutes-before offsets chosen with the chips (0 = at event time), largest first. */
+    val reminderOffsets: List<Int> = listOf(1440),
+    /** Hourly nudges on the last day: NONE or an interval type. When set it overrides [reminderOffsets]. */
+    val nudge: ReminderType = ReminderType.NONE,
     val repeatRule: RepeatRule = RepeatRule.YEARLY,
     val icon: String = "",
     val color: String = "",
@@ -109,9 +113,11 @@ class AddEditViewModel @Inject constructor(
 
             viewModelScope.launch {
                 val defaultHours = settingsDataStore.defaultReminderHours.first()
+                val selection = ReminderSelection.from(ReminderType.fromHours(defaultHours), emptyList())
                 _uiState.update {
                     it.copy(
-                        reminderType = ReminderType.fromHours(defaultHours),
+                        reminderOffsets = selection.offsetsMinutes,
+                        nudge = selection.nudge,
                         isEditing = false,
                         isLoading = false
                     )
@@ -132,6 +138,7 @@ class AddEditViewModel @Inject constructor(
                 loadedEvent = event
                 repeatRuleTouched = true
                 val localTime = EventDateUtils.toLocalDateTime(event.date).toLocalTime()
+                val selection = ReminderSelection.fromEvent(event)
                 _uiState.update {
                     it.copy(
                         title = event.title,
@@ -139,7 +146,8 @@ class AddEditViewModel @Inject constructor(
                         date = event.date,
                         notes = event.notes,
                         isFavorite = event.isFavorite,
-                        reminderType = event.reminderType,
+                        reminderOffsets = selection.offsetsMinutes,
+                        nudge = selection.nudge,
                         repeatRule = event.repeatRule,
                         icon = event.icon,
                         color = event.color,
@@ -164,7 +172,7 @@ class AddEditViewModel @Inject constructor(
         val s = _uiState.value
         return s.title != base.title || s.category != base.category || s.date != base.date ||
             s.notes != base.notes || s.isFavorite != base.isFavorite ||
-            s.reminderType != base.reminderType || s.repeatRule != base.repeatRule ||
+            s.reminderOffsets != base.reminderOffsets || s.nudge != base.nudge || s.repeatRule != base.repeatRule ||
             s.icon != base.icon || s.color != base.color ||
             s.customCategoryName != base.customCategoryName ||
             s.contactPhone != base.contactPhone || s.birthYear != base.birthYear
@@ -393,13 +401,30 @@ class AddEditViewModel @Inject constructor(
         _uiState.update { it.copy(isFavorite = !it.isFavorite) }
     }
 
-    fun updateReminderType(reminderType: ReminderType) {
-        _uiState.update { it.copy(reminderType = reminderType) }
+    /** Selects/deselects a "minutes before" reminder offset (max [ReminderSelection.MAX_OFFSETS]). */
+    fun toggleReminderOffset(minutes: Int) {
+        _uiState.update { state ->
+            val current = state.reminderOffsets
+            when {
+                minutes in current -> state.copy(reminderOffsets = current - minutes, error = null)
+                current.size >= ReminderSelection.MAX_OFFSETS ->
+                    state.copy(error = "You can add up to ${ReminderSelection.MAX_OFFSETS} reminders")
+                else -> state.copy(
+                    reminderOffsets = (current + minutes).distinct().sortedDescending(),
+                    error = null
+                )
+            }
+        }
+    }
+
+    fun setNudge(type: ReminderType) {
+        _uiState.update { it.copy(nudge = if (type.isInterval) type else ReminderType.NONE) }
     }
 
     fun saveEvent() {
         val state = _uiState.value
         if (state.isSaving) return
+        val selection = ReminderSelection(state.reminderOffsets, state.nudge)
 
         if (state.title.isBlank()) {
             _uiState.update { it.copy(error = "Event name is required") }
@@ -432,7 +457,8 @@ class AddEditViewModel @Inject constructor(
                         date = state.date,
                         notes = state.notes.trim(),
                         isFavorite = state.isFavorite,
-                        reminderType = state.reminderType,
+                        reminderType = selection.toReminderType(),
+                        reminderOffsetsMinutes = selection.toStoredOffsets(),
                         icon = state.icon.trim(),
                         color = state.color.trim(),
                         repeatRule = state.repeatRule,
@@ -447,7 +473,8 @@ class AddEditViewModel @Inject constructor(
                         date = state.date,
                         notes = state.notes.trim(),
                         isFavorite = state.isFavorite,
-                        reminderType = state.reminderType,
+                        reminderType = selection.toReminderType(),
+                        reminderOffsetsMinutes = selection.toStoredOffsets(),
                         icon = state.icon.trim(),
                         color = state.color.trim(),
                         source = "manual",

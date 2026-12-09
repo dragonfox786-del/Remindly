@@ -99,6 +99,8 @@ import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
 import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.domain.util.ReminderSelection
+import com.eventstracker.domain.util.ReminderTriggers
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -129,12 +131,10 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val REMINDER_OPTION_ORDER = listOf(
+private val REMINDER_PRESET_MINUTES = listOf(0, 1440, 2880, 10080, 20160, 43200)
+
+private val NUDGE_OPTIONS = listOf(
     ReminderType.NONE,
-    ReminderType.ON_THE_DAY,
-    ReminderType.DEFAULT,
-    ReminderType.ONE_WEEK_BEFORE,
-    ReminderType.WEEK_AND_DAY_BEFORE,
     ReminderType.TWO_HOURS,
     ReminderType.THREE_HOURS,
     ReminderType.SIX_HOURS,
@@ -514,7 +514,8 @@ fun AddEditEventScreen(
                     date = uiState.date,
                     notes = uiState.notes,
                     isFavorite = uiState.isFavorite,
-                    reminderType = uiState.reminderType,
+                    reminderType = ReminderSelection(uiState.reminderOffsets, uiState.nudge).toReminderType(),
+                    reminderOffsets = ReminderSelection(uiState.reminderOffsets, uiState.nudge).toStoredOffsets(),
                     repeatRule = uiState.repeatRule,
                     icon = uiState.icon,
                     color = uiState.color,
@@ -914,36 +915,12 @@ fun AddEditEventScreen(
 
                 // Reminder Frequency + Favorite
                 FormSection(title = "Reminders", icon = Icons.Default.Notifications) {
-                    REMINDER_OPTION_ORDER.forEach { reminder ->
-                        val isSelected = uiState.reminderType == reminder
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                                    } else {
-                                        Color.Transparent
-                                    }
-                                )
-                                .clickable { viewModel.updateReminderType(reminder) }
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = { haptics.tick(); viewModel.updateReminderType(reminder) }
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = reminder.displayName,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
+                    ReminderPicker(
+                        selectedOffsets = uiState.reminderOffsets,
+                        nudge = uiState.nudge,
+                        onToggleOffset = { haptics.tick(); viewModel.toggleReminderOffset(it) },
+                        onNudgeChange = { haptics.tick(); viewModel.setNudge(it) }
+                    )
 
                     Spacer(modifier = Modifier.height(14.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
@@ -1024,6 +1001,7 @@ private fun EventPreviewCard(
     notes: String,
     isFavorite: Boolean,
     reminderType: ReminderType,
+    reminderOffsets: List<Int>,
     repeatRule: RepeatRule,
     icon: String,
     color: String,
@@ -1032,7 +1010,7 @@ private fun EventPreviewCard(
     birthYear: Int?
 ) {
     val previewEvent = remember(
-        title, category, date, notes, isFavorite, reminderType, repeatRule,
+        title, category, date, notes, isFavorite, reminderType, reminderOffsets, repeatRule,
         icon, color, customCategoryName, contactPhone, birthYear
     ) {
         Event(
@@ -1043,6 +1021,7 @@ private fun EventPreviewCard(
             notes = notes.trim(),
             isFavorite = isFavorite,
             reminderType = reminderType,
+            reminderOffsetsMinutes = reminderOffsets,
             icon = icon.trim(),
             color = color.trim(),
             repeatRule = repeatRule,
@@ -1080,6 +1059,143 @@ private fun EventPreviewCard(
             )
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReminderPicker(
+    selectedOffsets: List<Int>,
+    nudge: ReminderType,
+    onToggleOffset: (Int) -> Unit,
+    onNudgeChange: (ReminderType) -> Unit
+) {
+    var showCustomDialog by remember { mutableStateOf(false) }
+    val nudgeActive = nudge != ReminderType.NONE
+    val chipOffsets = remember(selectedOffsets) {
+        (REMINDER_PRESET_MINUTES + selectedOffsets.filter { it !in REMINDER_PRESET_MINUTES }.sortedDescending())
+            .distinct()
+    }
+
+    Text(
+        text = "REMIND ME",
+        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.1.sp),
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        chipOffsets.forEach { minutes ->
+            FilterChip(
+                selected = minutes in selectedOffsets,
+                onClick = { onToggleOffset(minutes) },
+                enabled = !nudgeActive,
+                label = { Text(ReminderTriggers.offsetLabel(minutes)) }
+            )
+        }
+        AssistChip(
+            onClick = { showCustomDialog = true },
+            enabled = !nudgeActive,
+            label = { Text("Custom\u2026") }
+        )
+    }
+    Spacer(modifier = Modifier.height(6.dp))
+    Text(
+        text = when {
+            nudgeActive -> "Hourly nudges are on, so the reminders above are paused."
+            selectedOffsets.isEmpty() -> "No reminder"
+            else -> "Pick up to ${ReminderSelection.MAX_OFFSETS} reminders."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+
+    Spacer(modifier = Modifier.height(16.dp))
+    Text(
+        text = "HOURLY NUDGES ON THE LAST DAY",
+        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.1.sp),
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        NUDGE_OPTIONS.forEach { option ->
+            FilterChip(
+                selected = nudge == option,
+                onClick = { onNudgeChange(option) },
+                label = { Text(if (option == ReminderType.NONE) "Off" else "Every ${option.hours}h") }
+            )
+        }
+    }
+
+    if (showCustomDialog) {
+        CustomReminderDialog(
+            onDismiss = { showCustomDialog = false },
+            onConfirm = { minutes ->
+                showCustomDialog = false
+                if (minutes !in selectedOffsets) onToggleOffset(minutes)
+            }
+        )
+    }
+}
+
+@Composable
+private fun CustomReminderDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (minutes: Int) -> Unit
+) {
+    var amountText by remember { mutableStateOf("") }
+    var unitMinutes by remember { mutableStateOf(1440) }
+    val units = listOf("Hours" to 60, "Days" to 1440, "Weeks" to 10080)
+    val amount = amountText.toIntOrNull()
+    val totalMinutes = amount?.let { it.toLong() * unitMinutes }
+    val isValid = totalMinutes != null && totalMinutes in 1L..525_600L
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Custom reminder") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { value -> amountText = value.filter { it.isDigit() }.take(4) },
+                    label = { Text("Amount") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    units.forEach { (label, minutes) ->
+                        FilterChip(
+                            selected = unitMinutes == minutes,
+                            onClick = { unitMinutes = minutes },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                Text(
+                    text = "before the event",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = isValid,
+                onClick = { onConfirm(totalMinutes!!.toInt()) }
+            ) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable

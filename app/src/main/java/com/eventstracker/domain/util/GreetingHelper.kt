@@ -138,7 +138,7 @@ object GreetingHelper {
                 )
             }
 
-            if (daysUntil in 0L..3L && event.reminderType == ReminderType.DEFAULT) {
+            if (daysUntil in 0L..3L && event.hasDefaultDayBeforeReminder()) {
                 val whenText = when (daysUntil) {
                     0L -> "today"
                     1L -> "tomorrow"

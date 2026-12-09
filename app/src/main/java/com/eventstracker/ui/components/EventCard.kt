@@ -444,7 +444,7 @@ private fun EventCardExpandedContent(
 
     ExpandedMetaRow(
         icon = Icons.Default.Notifications,
-        text = "Reminder: ${event.reminderType.displayName}"
+        text = "Reminder: ${com.eventstracker.domain.util.ReminderTriggers.summary(event)}"
     )
     ExpandedMetaRow(
         icon = Icons.Default.Repeat,

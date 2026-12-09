@@ -169,6 +169,8 @@ fun MainScreen(
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val missedReminders by viewModel.missedReminders.collectAsState()
+    var showMissedSheet by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val animationsEnabled = rememberAnimationsEnabled()
@@ -390,6 +392,15 @@ fun MainScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     contentPadding = PaddingValues(top = 14.dp, bottom = DockClearance)
                 ) {
+                    if (missedReminders.isNotEmpty() && uiState.searchQuery.isBlank()) {
+                        item(key = "missed_reminders_banner") {
+                            MissedRemindersBanner(
+                                count = missedReminders.size,
+                                onClick = { showMissedSheet = true }
+                            )
+                        }
+                    }
+
                     item(key = "upcoming_moments_hero") {
                         UpcomingMomentsHero(
                             timeOfDay = timeOfDay,
@@ -446,6 +457,17 @@ fun MainScreen(
                             }
                         }
                     }
+                }
+
+                if (showMissedSheet && missedReminders.isNotEmpty()) {
+                    MissedRemindersSheet(
+                        items = missedReminders,
+                        onDismissRequest = { showMissedSheet = false },
+                        onDone = { viewModel.markMissedDone(it) },
+                        onSnooze = { item, trigger -> viewModel.snoozeMissed(item, trigger) },
+                        onDismissItem = { viewModel.dismissMissed(it) },
+                        onClearAll = { viewModel.clearAllMissed() }
+                    )
                 }
             }
         }

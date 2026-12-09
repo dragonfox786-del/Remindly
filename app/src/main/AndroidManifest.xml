@@ -31,6 +31,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".notifications.SnoozeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Remindly.Translucent" />
+
         <receiver
             android:name=".notifications.ReminderReceiver"
             android:exported="false" />
