@@ -10,8 +10,13 @@ class TitleChunksTest {
     @Test
     fun `short names are not split`() {
         assertNull(TitleChunks.split("Maya"))
-        assertNull(TitleChunks.split("SHUBHAM WAN"))
+        assertNull(TitleChunks.split("Vaishnav"))
         assertEquals(1, TitleChunks.partsFor("LabTestSoon"))
+    }
+
+    @Test
+    fun `wide capitals split sooner`() {
+        assertEquals(listOf("SHUBHAM", "WAN"), TitleChunks.split("SHUBHAM WAN"))
     }
 
     @Test
@@ -36,7 +41,7 @@ class TitleChunksTest {
         val parts = TitleChunks.split("LabTestVeryLongEventNameForMarqueeCheck")!!
         assertEquals(4, parts.size)
         assertEquals("LabTestVeryLongEventNameForMarqueeCheck", parts.joinToString(""))
-        assertTrue(parts.toString(), parts.all { it.length <= TitleChunks.FITS })
+        assertTrue(parts.toString(), parts.all { TitleChunks.width(it) <= TitleChunks.FITS })
     }
 
     @Test

@@ -93,16 +93,20 @@
         android:textSize="17sp"
         android:textStyle="bold" />
 
+    <!-- Fixed height so auto-size can shrink "23:59:59" to fit a narrow card. -->
     <Chronometer
         android:id="@+id/widget_stack_chrono"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="24dp"
         android:layout_marginTop="6dp"
+        android:autoSizeMaxTextSize="17sp"
+        android:autoSizeMinTextSize="10sp"
+        android:autoSizeStepGranularity="1sp"
+        android:autoSizeTextType="uniform"
         android:countDown="true"
         android:gravity="center"
-        android:singleLine="true"
+        android:maxLines="1"
         android:textColor="@color/widget_stack_accent"
-        android:textSize="17sp"
         android:textStyle="bold"
         android:visibility="gone" />
 </LinearLayout>
