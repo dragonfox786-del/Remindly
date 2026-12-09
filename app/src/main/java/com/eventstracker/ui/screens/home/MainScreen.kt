@@ -349,7 +349,9 @@ fun MainScreen(
                 onFilterSelected = { viewModel.selectFilter(it) }
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            // 2dp here + 14dp list top padding = same 16dp gap, but the hero's glow/border
+            // now has room above it instead of being clipped by the list's top edge.
+            Spacer(modifier = Modifier.height(2.dp))
 
             if (uiState.isLoading) {
                 Box(
@@ -370,7 +372,7 @@ fun MainScreen(
                         .fillMaxWidth()
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
-                    contentPadding = PaddingValues(bottom = DockClearance)
+                    contentPadding = PaddingValues(top = 14.dp, bottom = DockClearance)
                 ) {
                     item(key = "upcoming_moments_hero") {
                         UpcomingMomentsHero(
