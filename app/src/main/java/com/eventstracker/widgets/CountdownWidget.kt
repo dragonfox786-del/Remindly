@@ -42,6 +42,7 @@ import com.eventstracker.MainActivity
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.util.EventDateUtils
 import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -102,8 +103,11 @@ class CountdownWidget : GlanceAppWidget() {
 
         // Automatic: pick by time (see CountdownPick), so a later event today is not hidden
         // behind one that already happened.
+        val favoritesOnly = runCatching { entryPoint.settingsDataStore().widgetFavoritesOnly.first() }
+            .getOrDefault(false)
         val next = chosen ?: CountdownPick.automatic(
             events
+                .filter { !favoritesOnly || it.isFavorite }
                 .map { it to EventDateUtils.nextOccurrenceDate(it, today, zoneId) }
                 .filter { !it.second.isBefore(today) }
                 .map { (event, date) ->
@@ -230,14 +234,13 @@ class CountdownWidget : GlanceAppWidget() {
                 DaysBadge(context, event, display, 56.dp)
                 Spacer(modifier = GlanceModifier.width(10.dp))
                 Column(modifier = GlanceModifier.defaultWeight()) {
-                    Text(
+                    // Scrolls when the name is too long for the widget.
+                    MarqueeTitle(
+                        context = context,
                         text = event.displayTitle(),
-                        style = TextStyle(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = WidgetColors.ink
-                        ),
-                        maxLines = 1
+                        color = WidgetColors.ink,
+                        textSizeSp = 14f,
+                        modifier = GlanceModifier.fillMaxWidth()
                     )
                     Text(
                         text = if (display is CountdownDisplay.Today) "Today" else date.format(

@@ -20,6 +20,7 @@ object WidgetRefresh {
         try { EventWidget.refreshAll(appContext) } catch (_: Exception) {}
         try { CountdownWidget.refreshAll(appContext) } catch (_: Exception) {}
         try { WishesWidget.refreshAll(appContext) } catch (_: Exception) {}
+        try { StackWidgetProvider.refreshAll(appContext) } catch (_: Exception) {}
         try { WidgetRefreshScheduler.rearm(appContext) } catch (_: Exception) {}
     }
 }
@@ -34,6 +35,7 @@ internal object WidgetRefreshScheduler {
     const val KIND_EVENTS = "events"
     const val KIND_COUNTDOWN = "countdown"
     const val KIND_WISHES = "wishes"
+    const val KIND_STACK = "stack"
 
     private const val REQUEST_CODE = 7422
     private const val PREFS = "widget_refresh_schedule"
@@ -79,9 +81,12 @@ internal object WidgetRefreshScheduler {
         // null = could not query (do not prune)
         val liveKeys: Set<String>? = try {
             val manager = GlanceAppWidgetManager(appContext)
-            widgetClasses.flatMap { (kind, cls) ->
+            val glance = widgetClasses.flatMap { (kind, cls) ->
                 manager.getGlanceIds(cls).map { "$kind:${manager.getAppWidgetId(it)}" }
-            }.toSet()
+            }
+            // The stack widget is a classic AppWidgetProvider, not Glance.
+            val stack = StackWidgetProvider.ids(appContext).map { "$KIND_STACK:$it" }
+            (glance + stack).toSet()
         } catch (_: Exception) {
             null
         }

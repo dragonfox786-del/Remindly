@@ -116,7 +116,9 @@ class EventWidget : GlanceAppWidget() {
             context.applicationContext,
             WidgetEntryPoint::class.java
         )
+        val favoritesOnly = entryPoint.settingsDataStore().widgetFavoritesOnly.first()
         val events = entryPoint.eventRepository().getAllEventsOnce()
+            .filter { !favoritesOnly || it.isFavorite }
         val showFavoritesFirst = entryPoint.settingsDataStore().widgetShowFavoritesFirst.first()
 
         val comparator = if (showFavoritesFirst) {

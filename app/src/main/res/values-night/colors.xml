@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_stack_card">#FF2A2740</color>
+    <color name="widget_stack_stroke">#33FFFFFF</color>
+    <color name="widget_stack_ink">#FFF1EEFF</color>
+    <color name="widget_stack_sub_ink">#FFB9B5D0</color>
+    <color name="widget_stack_accent">#FFC9B8FF</color>
+</resources>

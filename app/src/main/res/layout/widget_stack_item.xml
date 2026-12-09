@@ -1,65 +1,61 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/stack_lab_item_root"
+    android:id="@+id/widget_stack_item_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/stack_lab_card"
+    android:background="@drawable/widget_stack_card"
     android:gravity="center"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="14dp">
 
     <TextView
-        android:id="@+id/stack_lab_emoji"
+        android:id="@+id/widget_stack_emoji"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textSize="34sp" />
+        android:textSize="32sp" />
 
+    <!-- Two lines instead of a marquee: in a stack only one focused card can scroll, and a
+         scrolling title keeps the launcher redrawing. -->
     <TextView
-        android:id="@+id/stack_lab_title"
+        android:id="@+id/widget_stack_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:ellipsize="marquee"
-        android:focusable="true"
-        android:focusableInTouchMode="true"
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
         android:gravity="center"
-        android:marqueeRepeatLimit="3"
-        android:singleLine="true"
-        android:textColor="#FFFFFFFF"
-        android:textSize="16sp"
-        android:textStyle="bold">
-
-        <!-- A widget TextView only marquees while focused; this is the only way to ask for it. -->
-        <requestFocus />
-    </TextView>
+        android:lineSpacingMultiplier="0.95"
+        android:maxLines="2"
+        android:textColor="@color/widget_stack_ink"
+        android:textSize="15sp"
+        android:textStyle="bold" />
 
     <TextView
-        android:id="@+id/stack_lab_date"
+        android:id="@+id/widget_stack_date"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:textColor="#FFB0B3C6"
+        android:textColor="@color/widget_stack_sub_ink"
         android:textSize="12sp" />
 
     <TextView
-        android:id="@+id/stack_lab_label"
+        android:id="@+id/widget_stack_label"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:textColor="#FFC9B8FF"
-        android:textSize="18sp"
+        android:layout_marginTop="6dp"
+        android:textColor="@color/widget_stack_accent"
+        android:textSize="17sp"
         android:textStyle="bold" />
 
     <Chronometer
-        android:id="@+id/stack_lab_chrono"
+        android:id="@+id/widget_stack_chrono"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="6dp"
         android:countDown="true"
         android:gravity="center"
         android:singleLine="true"
-        android:textColor="#FFC9B8FF"
-        android:textSize="18sp"
+        android:textColor="@color/widget_stack_accent"
+        android:textSize="17sp"
         android:textStyle="bold"
         android:visibility="gone" />
 </LinearLayout>
