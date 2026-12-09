@@ -381,7 +381,7 @@ class EventWidget : GlanceAppWidget() {
                     )
                 )
             } else {
-                upcomingEvents.forEach { event ->
+                upcomingEvents.forEachIndexed { index, event ->
                     Row(
                         modifier = GlanceModifier
                             .fillMaxWidth()
@@ -389,20 +389,32 @@ class EventWidget : GlanceAppWidget() {
                             .clickable(openEventAction(context, event.id)),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (event.isFavorite) {
-                                "${event.effectiveIcon()} ⭐ ${event.displayTitle()}"
-                            } else {
-                                "${event.effectiveIcon()} ${event.displayTitle()}"
-                            },
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = whiteColor
-                            ),
-                            maxLines = 1,
-                            modifier = GlanceModifier.defaultWeight()
-                        )
+                        val rowTitle = if (event.isFavorite) {
+                            "${event.effectiveIcon()} ⭐ ${event.displayTitle()}"
+                        } else {
+                            "${event.effectiveIcon()} ${event.displayTitle()}"
+                        }
+                        if (index == 0) {
+                            // Only one text per widget can scroll (it needs focus): the next event.
+                            MarqueeTitle(
+                                context = context,
+                                text = rowTitle,
+                                color = whiteColor,
+                                textSizeSp = 13f,
+                                modifier = GlanceModifier.defaultWeight()
+                            )
+                        } else {
+                            Text(
+                                text = rowTitle,
+                                style = TextStyle(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = whiteColor
+                                ),
+                                maxLines = 1,
+                                modifier = GlanceModifier.defaultWeight()
+                            )
+                        }
                         Spacer(modifier = GlanceModifier.width(8.dp))
                         Text(
                             text = EventDateUtils.getCountdownText(event, today, zoneId),
@@ -475,7 +487,7 @@ class EventWidget : GlanceAppWidget() {
                     )
                 )
             } else {
-                upcomingEvents.forEach { event ->
+                upcomingEvents.forEachIndexed { index, event ->
                     Row(
                         modifier = GlanceModifier
                             .fillMaxWidth()
@@ -491,15 +503,27 @@ class EventWidget : GlanceAppWidget() {
                             modifier = GlanceModifier.defaultWeight(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = if (event.isFavorite) "⭐ ${event.displayTitle()}" else event.displayTitle(),
-                                style = TextStyle(
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = whiteColor
-                                ),
-                                maxLines = 1
-                            )
+                            val rowTitle = if (event.isFavorite) "⭐ ${event.displayTitle()}" else event.displayTitle()
+                            if (index == 0) {
+                                // Only one text per widget can scroll (it needs focus): the next event.
+                                MarqueeTitle(
+                                    context = context,
+                                    text = rowTitle,
+                                    color = whiteColor,
+                                    textSizeSp = 13f,
+                                    modifier = GlanceModifier.fillMaxWidth()
+                                )
+                            } else {
+                                Text(
+                                    text = rowTitle,
+                                    style = TextStyle(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = whiteColor
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
                             EventCountdownLine(
                                 context = context,
                                 event = event,
