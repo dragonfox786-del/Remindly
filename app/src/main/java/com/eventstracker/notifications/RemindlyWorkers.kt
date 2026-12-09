@@ -14,6 +14,7 @@ import androidx.work.workDataOf
 import com.eventstracker.data.backup.BackupManager
 import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.widgets.EventWidget
+import com.eventstracker.widgets.WidgetRefresh
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.first
@@ -29,7 +30,7 @@ class WidgetRefreshWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         return try {
-            EventWidget.updateAllWidgets(context)
+            WidgetRefresh.refreshAllWidgets(context)
             Result.success()
         } catch (_: Exception) {
             Result.retry()

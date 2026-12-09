@@ -2,6 +2,9 @@ package com.eventstracker.widgets
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -18,6 +21,8 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.getAppWidgetState
+import androidx.glance.appwidget.state.updateAppWidgetState
+import androidx.glance.currentState
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
@@ -51,6 +56,32 @@ class CountdownWidget : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*>? = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val initial = loadModel(
+            context,
+            id,
+            getAppWidgetState(context, PreferencesGlanceStateDefinition, id)[KEY_EVENT_ID]
+        )
+        provideContent {
+            // Glance 1.0 keeps a live session for a while and only recomposes on update(), without
+            // re-running provideGlance. So the data must be reloaded from inside the composition,
+            // keyed on the widget state (chosen event + refresh tick) that callers bump.
+            val prefs = currentState<Preferences>()
+            val selectedId = prefs[KEY_EVENT_ID]
+            val tick = prefs[KEY_TICK]
+            val model by produceState(initial, selectedId, tick) {
+                value = loadModel(context, id, selectedId)
+            }
+            CountdownContent(context, model.event, model.date, model.display)
+        }
+    }
+
+    private class CountdownModel(
+        val event: Event?,
+        val date: LocalDate?,
+        val display: CountdownDisplay?
+    )
+
+    private suspend fun loadModel(context: Context, id: GlanceId, selectedId: Long?): CountdownModel {
         val zoneId = ZoneId.systemDefault()
         val nowMillis = System.currentTimeMillis()
         val today = EventDateUtils.instantToLocalDate(nowMillis, zoneId)
@@ -60,7 +91,6 @@ class CountdownWidget : GlanceAppWidget() {
         )
         val events = entryPoint.eventRepository().getAllEventsOnce()
 
-        val selectedId = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)[KEY_EVENT_ID]
         val chosen = selectedId
             ?.let { sel -> events.firstOrNull { it.id == sel } }
             ?.let { it to EventDateUtils.nextOccurrenceDate(it, today, zoneId) }
@@ -77,27 +107,26 @@ class CountdownWidget : GlanceAppWidget() {
             val eventTime = EventDateUtils.toLocalDateTime(event.date).toLocalTime()
             EventDateUtils.occurrenceToInstantMillis(date.atTime(eventTime), zoneId)
         }
-        val display = next?.let { (_, date) ->
-            CountdownFormat.compute(momentMillis!!, date, today, nowMillis)
+        val display = if (next != null && momentMillis != null) {
+            CountdownFormat.compute(momentMillis, next.second, today, nowMillis)
+        } else {
+            null
         }
 
         runCatching {
-            CountdownRefresh.sync(
+            WidgetRefreshScheduler.report(
                 context,
+                WidgetRefreshScheduler.KIND_COUNTDOWN,
                 GlanceAppWidgetManager(context).getAppWidgetId(id),
-                display is CountdownDisplay.Hours,
-                momentMillis?.minus(HOURS_WINDOW_MILLIS),
+                WidgetNextChange.countdownChange(momentMillis, nowMillis, zoneId),
                 nowMillis
             )
         }
-
-        provideContent {
-            CountdownContent(context, next?.first, next?.second, display)
-        }
+        return CountdownModel(next?.first, next?.second, display)
     }
 
     @Composable
-    private fun DaysBadge(event: Event, display: CountdownDisplay, size: androidx.compose.ui.unit.Dp) {
+    private fun DaysBadge(context: Context, event: Event, display: CountdownDisplay, size: androidx.compose.ui.unit.Dp) {
         val accent = accentFor(event)
         ScallopBadge(tint = accent.scallop, size = size) {
             when (display) {
@@ -105,15 +134,17 @@ class CountdownWidget : GlanceAppWidget() {
                     Text(text = "🎉", style = TextStyle(fontSize = 22.sp, color = accent.onScallop))
                 }
                 is CountdownDisplay.Hours -> {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = CountdownFormat.hoursLabel(display.hours, display.minutes),
-                            style = TextStyle(
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = accent.onScallop
-                            ),
-                            maxLines = 1
+                    Column(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        CountdownChronometer(
+                            context = context,
+                            momentMillis = display.momentMillis,
+                            color = accent.onScallop,
+                            textSizeSp = if (size >= 56.dp) 11f else 10f,
+                            modifier = GlanceModifier.fillMaxWidth(),
+                            centered = true
                         )
                         Text(
                             text = "left",
@@ -188,7 +219,7 @@ class CountdownWidget : GlanceAppWidget() {
 
         if (wide) {
             Row(modifier = base, verticalAlignment = Alignment.CenterVertically) {
-                DaysBadge(event, display, 56.dp)
+                DaysBadge(context, event, display, 56.dp)
                 Spacer(modifier = GlanceModifier.width(10.dp))
                 Column(modifier = GlanceModifier.defaultWeight()) {
                     Text(
@@ -215,7 +246,7 @@ class CountdownWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                DaysBadge(event, display, 48.dp)
+                DaysBadge(context, event, display, 48.dp)
                 Text(
                     text = if (display is CountdownDisplay.Today) "Today" else event.displayTitle(),
                     style = TextStyle(
@@ -232,12 +263,26 @@ class CountdownWidget : GlanceAppWidget() {
     }
 
     companion object {
-        private const val HOURS_WINDOW_MILLIS = 24L * 60 * 60 * 1000
         private val COMPACT_SIZE = DpSize(57.dp, 57.dp)
         private val WIDE_SIZE = DpSize(120.dp, 57.dp)
 
         /** Per-widget chosen event id (absent = automatic next upcoming event). */
         val KEY_EVENT_ID = longPreferencesKey("countdown_event_id")
+
+        /** Bumped by [refreshAll] so a live Glance session reloads its data. */
+        private val KEY_TICK = longPreferencesKey("countdown_refresh_tick")
+
+        /** Reloads every countdown widget, including ones whose Glance session is still running. */
+        suspend fun refreshAll(context: Context) {
+            val manager = GlanceAppWidgetManager(context)
+            val now = System.currentTimeMillis()
+            manager.getGlanceIds(CountdownWidget::class.java).forEach { glanceId ->
+                runCatching {
+                    updateAppWidgetState(context, glanceId) { prefs -> prefs[KEY_TICK] = now }
+                    CountdownWidget().update(context, glanceId)
+                }
+            }
+        }
     }
 }
 

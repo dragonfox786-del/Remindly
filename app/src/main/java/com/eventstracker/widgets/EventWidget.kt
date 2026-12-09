@@ -3,6 +3,10 @@ package com.eventstracker.widgets
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -15,10 +19,12 @@ import androidx.glance.action.actionStartActivity
 import androidx.glance.appwidget.action.actionStartActivity as appWidgetActionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
+import androidx.glance.appwidget.state.updateAppWidgetState
+import androidx.glance.currentState
 import androidx.glance.background
 import androidx.glance.color.ColorProvider as DayNightColorProvider
 import androidx.glance.layout.Alignment
@@ -30,6 +36,8 @@ import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
+import androidx.glance.state.GlanceStateDefinition
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -68,11 +76,41 @@ class EventWidget : GlanceAppWidget() {
         setOf(SMALL_SIZE, MEDIUM_SIZE, LARGE_SIZE)
     )
 
+    override val stateDefinition: GlanceStateDefinition<*>? = PreferencesGlanceStateDefinition
+
+    private class EventModel(
+        val upcomingEvents: List<Event>,
+        val totalFavoritesCount: Int,
+        val today: LocalDate,
+        val nowMillis: Long,
+        val zoneId: ZoneId
+    )
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val initial = loadModel(context, id)
+        provideContent {
+            // Glance 1.0 keeps a live session and only recomposes on update(); reload data from
+            // inside the composition, keyed on the refresh tick bumped by refreshAll().
+            val tick = currentState<Preferences>()[KEY_TICK]
+            val model by produceState(initial, tick) {
+                value = loadModel(context, id)
+            }
+            EventWidgetContent(
+                context = context,
+                upcomingEvents = model.upcomingEvents,
+                totalFavoritesCount = model.totalFavoritesCount,
+                today = model.today,
+                nowMillis = model.nowMillis,
+                zoneId = model.zoneId
+            )
+        }
+    }
+
+    private suspend fun loadModel(context: Context, id: GlanceId): EventModel {
         val zoneId = ZoneId.systemDefault()
-        val today = LocalDate.now(zoneId)
-        val startOfTodayMillis = today.atStartOfDay(zoneId).toInstant().toEpochMilli()
         val nowMillis = System.currentTimeMillis()
+        val today = EventDateUtils.instantToLocalDate(nowMillis, zoneId)
+        val startOfTodayMillis = today.atStartOfDay(zoneId).toInstant().toEpochMilli()
 
         val entryPoint = EntryPointAccessors.fromApplication(
             context.applicationContext,
@@ -116,19 +154,31 @@ class EventWidget : GlanceAppWidget() {
             }
         }.sortedWith(comparator)
 
-        val upcomingEvents = upcomingItems.take(5).map { it.event }
-        val totalFavoritesCount = upcomingItems.count { it.event.isFavorite }
+        val shown = upcomingItems.take(5)
 
-        provideContent {
-            EventWidgetContent(
-                context = context,
-                upcomingEvents = upcomingEvents,
-                totalFavoritesCount = totalFavoritesCount,
-                today = today,
-                nowMillis = nowMillis,
-                zoneId = zoneId
+        // Earliest instant at which any displayed text can change (see WidgetNextChange).
+        val moments = shown.map { item ->
+            val eventTime = EventDateUtils.toLocalDateTime(item.event.date).toLocalTime()
+            EventDateUtils.occurrenceToInstantMillis(item.sortDate.atTime(eventTime), zoneId)
+        }
+        val nextChange = WidgetNextChange.eventsChange(moments, nowMillis, zoneId)
+        runCatching {
+            WidgetRefreshScheduler.report(
+                context,
+                WidgetRefreshScheduler.KIND_EVENTS,
+                GlanceAppWidgetManager(context).getAppWidgetId(id),
+                nextChange,
+                nowMillis
             )
         }
+
+        return EventModel(
+            upcomingEvents = shown.map { it.event },
+            totalFavoritesCount = upcomingItems.count { it.event.isFavorite },
+            today = today,
+            nowMillis = nowMillis,
+            zoneId = zoneId
+        )
     }
 
     @Composable
@@ -276,14 +326,14 @@ class EventWidget : GlanceAppWidget() {
                     maxLines = 2
                 )
                 Spacer(modifier = GlanceModifier.height(4.dp))
-                Text(
-                    text = "⏳ ${EventDateUtils.getDetailedCountdownText(nextEvent, nowMillis, zoneId)}",
-                    style = TextStyle(
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = secondaryWhiteColor
-                    ),
-                    maxLines = 1
+                EventCountdownLine(
+                    context = context,
+                    event = nextEvent,
+                    nowMillis = nowMillis,
+                    zoneId = zoneId,
+                    color = secondaryWhiteColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
@@ -447,19 +497,65 @@ class EventWidget : GlanceAppWidget() {
                                 ),
                                 maxLines = 1
                             )
-                            Text(
-                                text = "⏳ ${EventDateUtils.getDetailedCountdownText(event, nowMillis, zoneId)}",
-                                style = TextStyle(
-                                    fontSize = 11.sp,
-                                    color = eventAccentColor(event)
-                                ),
-                                maxLines = 1
+                            EventCountdownLine(
+                                context = context,
+                                event = event,
+                                nowMillis = nowMillis,
+                                zoneId = zoneId,
+                                color = eventAccentColor(event),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
                     Spacer(modifier = GlanceModifier.height(4.dp))
                 }
             }
+        }
+    }
+
+    /**
+     * "⏳ " + launcher-ticked chronometer when the moment is under 24h away, otherwise day-level text
+     * ("Today!", "Tomorrow", "In N days"); never the hourly form, which would need hourly redraws.
+     */
+    @Composable
+    private fun EventCountdownLine(
+        context: Context,
+        event: Event,
+        nowMillis: Long,
+        zoneId: ZoneId,
+        color: ColorProvider,
+        fontSize: androidx.compose.ui.unit.TextUnit,
+        fontWeight: FontWeight
+    ) {
+        val today = EventDateUtils.instantToLocalDate(nowMillis, zoneId)
+        val date = EventDateUtils.nextOccurrenceDate(event, today, zoneId)
+        val eventTime = EventDateUtils.toLocalDateTime(event.date).toLocalTime()
+        val moment = EventDateUtils.occurrenceToInstantMillis(date.atTime(eventTime), zoneId)
+        val remaining = moment - nowMillis
+        if (remaining > 0L && remaining < 24 * 60 * 60_000L) {
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "⏳ ",
+                    style = TextStyle(fontSize = fontSize, fontWeight = fontWeight, color = color),
+                    maxLines = 1
+                )
+                CountdownChronometer(
+                    context = context,
+                    momentMillis = moment,
+                    color = color,
+                    textSizeSp = fontSize.value,
+                    modifier = GlanceModifier.defaultWeight(),
+                    centered = false
+                )
+            }
+        } else {
+            val days = java.time.temporal.ChronoUnit.DAYS.between(today, date)
+            Text(
+                text = "⏳ ${CountdownFormat.dayLabel(days)}",
+                style = TextStyle(fontSize = fontSize, fontWeight = fontWeight, color = color),
+                maxLines = 1
+            )
         }
     }
 
@@ -482,19 +578,23 @@ class EventWidget : GlanceAppWidget() {
         private val MEDIUM_SIZE = DpSize(240.dp, 110.dp)
         private val LARGE_SIZE = DpSize(240.dp, 220.dp)
 
+        private val KEY_TICK = longPreferencesKey("event_widget_refresh_tick")
+
+        /** Reloads every list widget, including ones whose Glance session is still running. */
+        suspend fun refreshAll(context: Context) {
+            val manager = GlanceAppWidgetManager(context)
+            val now = System.currentTimeMillis()
+            manager.getGlanceIds(EventWidget::class.java).forEach { glanceId ->
+                runCatching {
+                    updateAppWidgetState(context, glanceId) { prefs -> prefs[KEY_TICK] = now }
+                    EventWidget().update(context, glanceId)
+                }
+            }
+        }
+
+        /** Refreshes all three widgets (live sessions included). Name kept for existing callers. */
         suspend fun updateAllWidgets(context: Context) {
-            try {
-                EventWidget().updateAll(context)
-            } catch (_: Exception) {
-            }
-            try {
-                CountdownWidget().updateAll(context)
-            } catch (_: Exception) {
-            }
-            try {
-                WishesWidget().updateAll(context)
-            } catch (_: Exception) {
-            }
+            WidgetRefresh.refreshAllWidgets(context)
         }
     }
 }

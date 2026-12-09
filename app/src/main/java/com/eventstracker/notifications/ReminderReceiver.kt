@@ -28,6 +28,7 @@ import com.eventstracker.domain.util.TitleMatcher
 import com.eventstracker.ui.permissions.PermissionHelper
 import com.eventstracker.ui.theme.categoryColor as resolveCategoryColor
 import com.eventstracker.widgets.EventWidget
+import com.eventstracker.widgets.WidgetRefresh
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.AndroidEntryPoint
@@ -324,6 +325,17 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_TIMEZONE_CHANGED,
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> {
                 RescheduleRemindersWorker.enqueue(context)
+                // Re-arm the widget alarm (lost on reboot) and redraw after time/zone changes.
+                val pending = goAsync()
+                val appContext = context.applicationContext
+                CoroutineScope(Dispatchers.Default).launch {
+                    try {
+                        WidgetRefresh.refreshAllWidgets(appContext)
+                    } catch (_: Exception) {
+                    } finally {
+                        pending.finish()
+                    }
+                }
             }
         }
     }

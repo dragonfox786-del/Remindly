@@ -92,7 +92,6 @@ private class EventCardDisplay(
     val day: String,
     val month: String,
     val weekday: String,
-    val countdownText: String,
     val reminderBadgeText: String,
     val turnsAge: Int?,
     val isToday: Boolean
@@ -135,14 +134,12 @@ fun EventCard(
             day = displayDate.format(DAY_FORMATTER),
             month = displayDate.format(MONTH_FORMATTER).uppercase(),
             weekday = displayDate.format(WEEKDAY_FORMATTER),
-            countdownText = EventDateUtils.getDetailedCountdownText(event),
             reminderBadgeText = ReminderTriggers.cardLabel(event),
             turnsAge = EventDateUtils.turnsAge(event),
             isToday = displayDate == java.time.LocalDate.now()
         )
     }
     val formattedDate = display.formattedDate
-    val countdownText = display.countdownText
     val reminderBadgeText = display.reminderBadgeText
     val turnsAge = display.turnsAge
 
@@ -291,14 +288,16 @@ fun EventCard(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            MetaPill(
-                                text = if (turnsAge != null) {
-                                    "$countdownText • Turns $turnsAge"
-                                } else {
-                                    countdownText
-                                },
-                                accentColor = accentColor
-                            )
+                            LiveCountdown(event) { countdownText ->
+                                MetaPill(
+                                    text = if (turnsAge != null) {
+                                        "$countdownText • Turns $turnsAge"
+                                    } else {
+                                        countdownText
+                                    },
+                                    accentColor = accentColor
+                                )
+                            }
                             if (event.repeatRule != RepeatRule.NONE) {
                                 MetaPill(
                                     text = event.repeatRule.displayName,
