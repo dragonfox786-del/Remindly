@@ -38,8 +38,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -134,7 +132,7 @@ private fun DockItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberHaptics()
     val colors = MaterialTheme.colorScheme
     val pillColor = animateColorAsState(
         targetValue = if (selected) colors.primary else Color.Transparent,
@@ -157,7 +155,7 @@ private fun DockItem(
                 indication = null,
                 role = Role.Tab
             ) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                haptics.tick()
                 onClick()
             }
             .semantics(mergeDescendants = true) {

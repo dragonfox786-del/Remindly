@@ -102,6 +102,7 @@ import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.ui.components.AccentTile
 import com.eventstracker.ui.components.EditorialEyebrow
 import com.eventstracker.ui.components.BlobShape
+import com.eventstracker.ui.components.rememberHaptics
 import com.eventstracker.ui.components.HeaderIconButton
 import com.eventstracker.ui.components.rememberCategoryPalette
 import com.eventstracker.ui.theme.EVENT_PRESET_COLORS
@@ -134,6 +135,7 @@ fun AddEditEventScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val haptics = rememberHaptics()
 
     val authorize = rememberSensitiveAction()
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -172,6 +174,7 @@ fun AddEditEventScreen(
 
     LaunchedEffect(uiState.isSaved) {
         if (uiState.isSaved) {
+            haptics.confirm()
             onNavigateBack()
         }
     }
@@ -208,6 +211,7 @@ fun AddEditEventScreen(
                 TextButton(
                     onClick = {
                         authorize("Delete event") {
+                            haptics.reject()
                             viewModel.deleteEvent()
                             showDeleteDialog = false
                         }
@@ -323,7 +327,7 @@ fun AddEditEventScreen(
                         .padding(horizontal = 20.dp, vertical = 12.dp)
                 ) {
                     Button(
-                        onClick = { viewModel.saveEvent() },
+                        onClick = { haptics.tick(); viewModel.saveEvent() },
                         enabled = !uiState.isSaving,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -490,7 +494,7 @@ fun AddEditEventScreen(
                             val palette = rememberCategoryPalette(category)
                             FilterChip(
                                 selected = uiState.category == category && uiState.customCategoryName.isBlank(),
-                                onClick = { viewModel.updateCategory(category) },
+                                onClick = { haptics.tick(); viewModel.updateCategory(category) },
                                 label = { Text("${category.emoji} ${category.displayName}") },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = palette.soft,
@@ -510,7 +514,7 @@ fun AddEditEventScreen(
                             val labelIcon = customCategory.icon.ifBlank { EventCategory.OTHER.emoji }
                             FilterChip(
                                 selected = isSelected,
-                                onClick = { viewModel.selectCustomCategory(customCategory) },
+                                onClick = { haptics.tick(); viewModel.selectCustomCategory(customCategory) },
                                 label = { Text("$labelIcon ${customCategory.name}") },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = accent.copy(alpha = 0.2f),
@@ -532,7 +536,7 @@ fun AddEditEventScreen(
                             )
                         }
                         AssistChip(
-                            onClick = { showCreateCategoryDialog = true },
+                            onClick = { haptics.tick(); showCreateCategoryDialog = true },
                             label = { Text("+ New Category") }
                         )
                     }
@@ -674,7 +678,7 @@ fun AddEditEventScreen(
                         RepeatRule.entries.forEach { rule ->
                             FilterChip(
                                 selected = uiState.repeatRule == rule,
-                                onClick = { viewModel.updateRepeatRule(rule) },
+                                onClick = { haptics.tick(); viewModel.updateRepeatRule(rule) },
                                 label = { Text(rule.displayName) }
                             )
                         }
@@ -701,7 +705,7 @@ fun AddEditEventScreen(
                     ) {
                         FilterChip(
                             selected = uiState.icon.isBlank(),
-                            onClick = { viewModel.updateIcon("") },
+                            onClick = { haptics.tick(); viewModel.updateIcon("") },
                             label = { Text("$defaultEmoji Default") }
                         )
                         EVENT_PRESET_ICONS.forEach { emoji ->
@@ -721,7 +725,7 @@ fun AddEditEventScreen(
                                 modifier = Modifier
                                     .size(42.dp)
                                     .clip(BlobShape(lobes = 8, amplitude = 0.06f))
-                                    .clickable { viewModel.updateIcon(emoji) }
+                                    .clickable { haptics.tick(); viewModel.updateIcon(emoji) }
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
@@ -753,7 +757,7 @@ fun AddEditEventScreen(
                     ) {
                         FilterChip(
                             selected = uiState.color.isBlank(),
-                            onClick = { viewModel.updateColor("") },
+                            onClick = { haptics.tick(); viewModel.updateColor("") },
                             label = { Text("Default") }
                         )
                         EVENT_PRESET_COLORS.forEach { (hex, colorName) ->
@@ -776,7 +780,7 @@ fun AddEditEventScreen(
                                         }
                                     )
                                     .semantics { contentDescription = colorName }
-                                    .clickable { viewModel.updateColor(hex) },
+                                    .clickable { haptics.tick(); viewModel.updateColor(hex) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (isSelected) {
@@ -851,7 +855,7 @@ fun AddEditEventScreen(
                         ) {
                             RadioButton(
                                 selected = isSelected,
-                                onClick = { viewModel.updateReminderType(reminder) }
+                                onClick = { haptics.tick(); viewModel.updateReminderType(reminder) }
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
@@ -919,7 +923,7 @@ fun AddEditEventScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Switch(
                         checked = uiState.isFavorite,
-                        onCheckedChange = { viewModel.toggleFavorite() }
+                        onCheckedChange = { haptics.tick(); viewModel.toggleFavorite() }
                     )
                 }
 

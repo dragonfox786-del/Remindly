@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.eventstracker.ui.screens.home
 
 import com.eventstracker.security.rememberSensitiveAction
@@ -112,6 +114,9 @@ import com.eventstracker.ui.components.EventCard
 import com.eventstracker.ui.components.HeaderIconButton
 import com.eventstracker.ui.components.InsetCardAccent
 import com.eventstracker.ui.components.MetaPill
+import com.eventstracker.ui.components.RollingText
+import com.eventstracker.ui.components.pressScale
+import com.eventstracker.ui.components.rememberHaptics
 import com.eventstracker.ui.components.pastelWash
 import com.eventstracker.ui.components.PageHeader
 import com.eventstracker.ui.components.SectionHeading
@@ -375,7 +380,7 @@ fun MainScreen(
 
                         itemsIndexed(uiState.events, key = { _, item -> item.id }) { index, event ->
                             EventCard(
-                                modifier = Modifier.staggeredAppear(index),
+                                modifier = Modifier.animateItemPlacement().staggeredAppear(index),
                                 event = event,
                                 onClick = { onNavigateToEditEvent(event.id) },
                                 onFavoriteClick = { viewModel.toggleFavorite(event) },
@@ -629,6 +634,7 @@ private fun HeroPageContent(
     onAddClick: () -> Unit,
     onClearSearchClick: () -> Unit
 ) {
+    val haptics = rememberHaptics()
     Column(
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)
     ) {
@@ -711,11 +717,10 @@ private fun HeroPageContent(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
+                    RollingText(
                         text = events.size.toString(),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "in view",
@@ -734,12 +739,11 @@ private fun HeroPageContent(
                             tint = FavoriteGold,
                             modifier = Modifier.size(14.dp)
                         )
-                        Text(
+                        RollingText(
                             text = favoritesInView.toString(),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -750,8 +754,8 @@ private fun HeroPageContent(
 
         if (nextEvent != null) {
             Button(
-                onClick = { onNextEventClick(nextEvent) },
-                modifier = Modifier.height(46.dp),
+                onClick = { haptics.tick(); onNextEventClick(nextEvent) },
+                modifier = Modifier.pressScale().height(46.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -768,8 +772,8 @@ private fun HeroPageContent(
             }
         } else if (searchQuery.isNotBlank()) {
             OutlinedButton(
-                onClick = onClearSearchClick,
-                modifier = Modifier.height(46.dp),
+                onClick = { haptics.tick(); onClearSearchClick() },
+                modifier = Modifier.pressScale().height(46.dp),
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.55f)),
                 colors = ButtonDefaults.outlinedButtonColors(
@@ -780,8 +784,8 @@ private fun HeroPageContent(
             }
         } else {
             Button(
-                onClick = onAddClick,
-                modifier = Modifier.height(46.dp),
+                onClick = { haptics.tick(); onAddClick() },
+                modifier = Modifier.pressScale().height(46.dp),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Icon(
@@ -820,6 +824,7 @@ private fun FavoriteHighlightsSection(
                 val accentColor = CategoryColor(event.category, event.color)
                 Card(
                     modifier = Modifier
+                        .animateItemPlacement()
                         .width(176.dp)
                         .clickable { onFavoriteClick(event) },
                     shape = RoundedCornerShape(26.dp),

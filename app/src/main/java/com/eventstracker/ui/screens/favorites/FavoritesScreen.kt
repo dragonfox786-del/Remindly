@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.eventstracker.ui.screens.favorites
 
 import com.eventstracker.security.rememberSensitiveAction
@@ -207,6 +209,7 @@ fun FavoritesScreen(
 
                         items(uiState.suggestions, key = { "suggestion_${it.id}" }) { event ->
                             FavoriteSuggestionRow(
+                                modifier = Modifier.animateItemPlacement(),
                                 event = event,
                                 formattedDate = EventDateUtils.nextOccurrenceDate(event, suggestionToday)
                                     .format(suggestionFormatter),
@@ -263,7 +266,7 @@ fun FavoritesScreen(
 
                     itemsIndexed(uiState.events, key = { _, item -> item.id }) { index, event ->
                         EventCard(
-                            modifier = Modifier.staggeredAppear(index),
+                            modifier = Modifier.animateItemPlacement().staggeredAppear(index),
                             event = event,
                             onClick = { onNavigateToEditEvent(event.id) },
                             onFavoriteClick = { viewModel.toggleFavorite(event) },
@@ -280,6 +283,7 @@ fun FavoritesScreen(
 @Composable
 private fun FavoriteSuggestionRow(
     event: Event,
+    modifier: Modifier = Modifier,
     formattedDate: String,
     countdownText: String,
     onClick: () -> Unit,
@@ -287,8 +291,9 @@ private fun FavoriteSuggestionRow(
 ) {
     val accentColor = CategoryColor(event.category, event.color)
     val favoriteDescription = "Add ${event.displayTitle()} to favorites"
+    val haptics = com.eventstracker.ui.components.rememberHaptics()
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(26.dp),
@@ -326,7 +331,7 @@ private fun FavoriteSuggestionRow(
                 )
             }
             Surface(
-                onClick = onFavoriteClick,
+                onClick = { haptics.confirm(); onFavoriteClick() },
                 modifier = Modifier
                     .size(44.dp)
                     .semantics { contentDescription = favoriteDescription },

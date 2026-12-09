@@ -57,9 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -108,7 +106,7 @@ fun EventCard(
     onSendWishesClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberHaptics()
     val accentColor = CategoryColor(event.category, event.color)
     val surfaceColor = MaterialTheme.colorScheme.surface
     val tintedContainer = remember(accentColor, surfaceColor) {
@@ -142,7 +140,7 @@ fun EventCard(
             .pressScale()
             .fillMaxWidth()
             .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                haptics.tick()
                 expanded = !expanded
             },
         shape = RoundedCornerShape(28.dp),
@@ -235,7 +233,10 @@ fun EventCard(
                             )
                             FavoriteToggleButton(
                                 isFavorite = event.isFavorite,
-                                onClick = onFavoriteClick
+                                onClick = {
+                                    if (event.isFavorite) haptics.tick() else haptics.confirm()
+                                    onFavoriteClick()
+                                }
                             )
                         }
 
@@ -310,9 +311,9 @@ fun EventCard(
                         EventCardExpandedContent(
                             event = event,
                             context = context,
-                            onEditClick = onClick,
-                            onDeleteClick = onDeleteClick,
-                            onSendWishesClick = onSendWishesClick
+                            onEditClick = { haptics.tick(); onClick() },
+                            onDeleteClick = onDeleteClick?.let { del -> { haptics.reject(); del() } },
+                            onSendWishesClick = onSendWishesClick?.let { w -> { haptics.tick(); w() } }
                         )
                     }
                 }

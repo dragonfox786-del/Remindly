@@ -1,5 +1,18 @@
 package com.eventstracker.ui.navigation
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -10,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -48,6 +62,52 @@ sealed class Screen(val route: String) {
     data object Settings : Screen("settings")
     data object ImportPreview : Screen("import_preview/{source}") {
         fun createRoute(source: String) = "import_preview/$source"
+    }
+}
+
+private const val NAV_DURATION = 350
+private val EmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+private val NavFade = tween<Float>(durationMillis = NAV_DURATION, easing = EmphasizedEasing)
+private val NavSlide = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = NAV_DURATION, easing = EmphasizedEasing)
+
+private fun String?.isEditorRoute(): Boolean =
+    this != null && (startsWith("add_event") || startsWith("edit_event"))
+
+private fun String?.isTopLevelRoute(): Boolean =
+    this == Screen.Main.route || this == Screen.Favorites.route ||
+        this == Screen.Calendar.route || this == Screen.Settings.route
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.enterFor(pop: Boolean): EnterTransition {
+    val from = initialState.destination.route
+    val to = targetState.destination.route
+    return when {
+        from == Screen.Splash.route || from == Screen.Onboarding.route ->
+            fadeIn(tween(NAV_DURATION))
+        // Container-style editor: slides up (or reveals the screen underneath on pop).
+        !pop && to.isEditorRoute() ->
+            slideInVertically(NavSlide) { it / 8 } + fadeIn(NavFade) + scaleIn(tween(NAV_DURATION, easing = EmphasizedEasing), initialScale = 0.96f)
+        pop && from.isEditorRoute() ->
+            fadeIn(NavFade) + scaleIn(tween(NAV_DURATION, easing = EmphasizedEasing), initialScale = 0.98f)
+        // Switching between dock destinations: plain cross-fade, no sideways travel.
+        from.isTopLevelRoute() && to.isTopLevelRoute() -> fadeIn(tween(250))
+        pop -> slideInHorizontally(NavSlide) { -it / 5 } + fadeIn(NavFade)
+        else -> slideInHorizontally(NavSlide) { it / 5 } + fadeIn(NavFade)
+    }
+}
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.exitFor(pop: Boolean): ExitTransition {
+    val from = initialState.destination.route
+    val to = targetState.destination.route
+    return when {
+        from == Screen.Splash.route || from == Screen.Onboarding.route ->
+            fadeOut(tween(NAV_DURATION))
+        !pop && to.isEditorRoute() ->
+            fadeOut(tween(NAV_DURATION / 2, easing = EmphasizedEasing)) + scaleOut(tween(NAV_DURATION, easing = EmphasizedEasing), targetScale = 0.98f)
+        pop && from.isEditorRoute() ->
+            slideOutVertically(NavSlide) { it / 8 } + fadeOut(tween(NAV_DURATION * 2 / 3, easing = EmphasizedEasing)) + scaleOut(tween(NAV_DURATION, easing = EmphasizedEasing), targetScale = 0.96f)
+        from.isTopLevelRoute() && to.isTopLevelRoute() -> fadeOut(tween(200))
+        pop -> slideOutHorizontally(NavSlide) { it / 5 } + fadeOut(NavFade)
+        else -> slideOutHorizontally(NavSlide) { -it / 5 } + fadeOut(NavFade)
     }
 }
 
@@ -114,7 +174,11 @@ fun RemindlyNavHost(
         ) {
             NavHost(
                 navController = navController,
-                startDestination = startDestination
+                startDestination = startDestination,
+                enterTransition = { enterFor(pop = false) },
+                exitTransition = { exitFor(pop = false) },
+                popEnterTransition = { enterFor(pop = true) },
+                popExitTransition = { exitFor(pop = true) }
             ) {
                 composable(Screen.Splash.route) {
                     SplashScreen(

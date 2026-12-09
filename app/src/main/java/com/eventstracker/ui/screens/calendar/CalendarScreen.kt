@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.eventstracker.ui.screens.calendar
 
 import com.eventstracker.security.rememberSensitiveAction
@@ -385,7 +387,7 @@ fun CalendarScreen(
                 ) {
                     itemsIndexed(uiState.selectedDateEvents, key = { _, item -> item.id }) { index, event ->
                         EventCard(
-                            modifier = Modifier.staggeredAppear(index),
+                            modifier = Modifier.animateItemPlacement().staggeredAppear(index),
                             event = event,
                             onClick = { onNavigateToEditEvent(event.id) },
                             onFavoriteClick = { viewModel.toggleFavorite(event) },

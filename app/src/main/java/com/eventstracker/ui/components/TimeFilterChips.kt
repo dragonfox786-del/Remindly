@@ -34,6 +34,7 @@ fun TimeFilterChips(
     onFilterSelected: (TimeFilter) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = rememberHaptics()
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(percent = 50),
@@ -57,7 +58,10 @@ fun TimeFilterChips(
                     modifier = Modifier
                         .weight(1f)
                         .height(42.dp)
-                        .clickable { onFilterSelected(filter) }
+                        .clickable {
+                            if (!selected) haptics.tick()
+                            onFilterSelected(filter)
+                        }
                         .semantics(mergeDescendants = true) {
                             this.selected = selected
                             contentDescription = label

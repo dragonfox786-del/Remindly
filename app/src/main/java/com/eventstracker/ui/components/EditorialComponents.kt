@@ -225,9 +225,11 @@ fun HeaderIconButton(
     tint: Color = MaterialTheme.colorScheme.onSurface,
     containerColor: Color = MaterialTheme.colorScheme.surface
 ) {
+    val haptics = rememberHaptics()
     Surface(
-        onClick = onClick,
+        onClick = { haptics.tick(); onClick() },
         modifier = modifier
+            .pressScale()
             .size(44.dp)
             .semantics { this.contentDescription = contentDescription },
         shape = BlobShape(lobes = 8, amplitude = 0.045f),
@@ -285,13 +287,11 @@ fun MetaPill(
                         .background(dotColor)
                 )
             }
-            Text(
+            RollingText(
                 text = text,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
     }
