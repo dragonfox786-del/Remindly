@@ -7,7 +7,14 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -158,14 +166,18 @@ fun EventCard(
                 durationMillis = 3_200
             )
             .fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(
             containerColor = tintedContainer
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp, pressedElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth().animateContentSize(
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)
+            )
+        ) {
             InsetCardAccent(color = accentColor)
             Column(
                 modifier = Modifier
@@ -321,7 +333,11 @@ fun EventCard(
                     }
                 }
 
-                AnimatedVisibility(visible = expanded) {
+                AnimatedVisibility(
+                    visible = expanded,
+                    enter = expandVertically(animationSpec = tween(260)) + fadeIn(tween(180)),
+                    exit = shrinkVertically(animationSpec = tween(210)) + fadeOut(tween(130))
+                ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         EventCardExpandedContent(
                             event = event,
@@ -367,6 +383,11 @@ private fun FavoriteToggleButton(
     onClick: () -> Unit
 ) {
     val description = if (isFavorite) "Remove from favorites" else "Add to favorites"
+    val heartScale by animateFloatAsState(
+        targetValue = if (isFavorite) 1.12f else 1f,
+        animationSpec = spring(dampingRatio = 0.48f, stiffness = 520f),
+        label = "favoriteHeartScale"
+    )
     Surface(
         onClick = onClick,
         modifier = Modifier
@@ -384,7 +405,7 @@ private fun FavoriteToggleButton(
                 imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                 contentDescription = description,
                 tint = if (isFavorite) FavoriteGold else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(20.dp).graphicsLayer { scaleX = heartScale; scaleY = heartScale }
             )
         }
     }

@@ -67,7 +67,7 @@ fun BottomNavigationBar(
     val hidden = dock != null && !dock.visible
     val hideFraction = animateFloatAsState(
         targetValue = if (hidden) 1f else 0f,
-        animationSpec = tween(durationMillis = 260),
+        animationSpec = tween(durationMillis = 300),
         label = "dockHide"
     )
 
@@ -83,12 +83,12 @@ fun BottomNavigationBar(
     ) {
         Surface(
             shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
             border = BorderStroke(
                 1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.52f)
             ),
-            shadowElevation = 10.dp
+            shadowElevation = 12.dp
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
