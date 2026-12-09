@@ -35,13 +35,13 @@ fun Modifier.livingGradient(
     val a = transition.animateFloat(
         initialValue = 0f,
         targetValue = if (animationsOn) 1f else 0f,
-        animationSpec = if (animationsOn) infiniteRepeatable(tween(9_000, easing = LinearEasing), RepeatMode.Reverse) else tween(0),
+        animationSpec = infiniteRepeatable(tween(9_000, easing = LinearEasing), RepeatMode.Reverse),
         label = "gradientA"
     )
     val b = transition.animateFloat(
         initialValue = 0f,
         targetValue = if (animationsOn) 1f else 0f,
-        animationSpec = if (animationsOn) infiniteRepeatable(tween(12_000, easing = LinearEasing), RepeatMode.Reverse) else tween(0),
+        animationSpec = infiniteRepeatable(tween(12_000, easing = LinearEasing), RepeatMode.Reverse),
         label = "gradientB"
     )
     this.drawBehind {
