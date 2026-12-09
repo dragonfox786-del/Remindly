@@ -103,8 +103,14 @@ internal object WidgetRefreshScheduler {
                 else -> WidgetNextChange.nextLocalMidnight(nowMillis, ZoneId.systemDefault())
             }
             if (triggerAt != null) {
-                // RTC (not RTC_WAKEUP) + inexact set(): no permission needed, no device wake-ups.
-                alarmManager.set(AlarmManager.RTC, maxOf(triggerAt, nowMillis + 1_000L), pendingIntent)
+                // RTC (not RTC_WAKEUP): never wakes the device. allowWhileIdle is required because
+                // battery saver defers plain background alarms indefinitely (seen on a OnePlus:
+                // policy pushed the tick ~365 days out). No exact-alarm permission needed.
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC,
+                    maxOf(triggerAt, nowMillis + 1_000L),
+                    pendingIntent
+                )
             } else {
                 alarmManager.cancel(pendingIntent)
             }
