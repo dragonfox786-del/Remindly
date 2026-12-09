@@ -214,7 +214,7 @@ fun CalendarScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add event on this day", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        Text("Add", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
