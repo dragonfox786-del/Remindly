@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.eventstracker.data.repository.EventRepository
+import com.eventstracker.debug.stack.StackLabWidgetProvider
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
@@ -74,6 +75,7 @@ class DebugLabReceiver : BroadcastReceiver() {
             val id = eventRepository.insertEvent(event)
             reminderScheduler.scheduleReminder(event.copy(id = id))
             EventWidget.updateAllWidgets(context)
+            StackLabWidgetProvider.notifyChanged(context)
             "added id=$id title=$title at=$at mode=${WidgetAlarmLab.mode(context)}"
         }
         ACTION_DELETE_TEST -> {
@@ -85,6 +87,7 @@ class DebugLabReceiver : BroadcastReceiver() {
                 eventRepository.deleteEventById(it.id)
             }
             EventWidget.updateAllWidgets(context)
+            StackLabWidgetProvider.notifyChanged(context)
             "deleted ${tests.size}: ${tests.joinToString { it.title }}"
         }
         ACTION_SET_MODE -> {

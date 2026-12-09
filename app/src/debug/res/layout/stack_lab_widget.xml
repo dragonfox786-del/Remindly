@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug-only prototype: stack of upcoming events. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="4dp">
+
+    <StackView
+        android:id="@+id/stack_lab_stack"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:loopViews="true" />
+
+    <TextView
+        android:id="@+id/stack_lab_empty"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/stack_lab_card"
+        android:gravity="center"
+        android:text="No upcoming events"
+        android:textColor="#FFE8E6F5"
+        android:textSize="14sp" />
+</FrameLayout>
