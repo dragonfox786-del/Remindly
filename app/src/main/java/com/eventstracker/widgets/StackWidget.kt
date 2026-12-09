@@ -170,7 +170,19 @@ private class StackWidgetFactory(
         val remaining = card.momentMillis - now
 
         views.setTextViewText(R.id.widget_stack_emoji, event.effectiveIcon())
-        views.setTextViewText(R.id.widget_stack_title, event.displayTitle())
+        val title = event.displayTitle()
+        val pieces = TitleChunks.split(title)
+        if (pieces == null) {
+            views.setViewVisibility(R.id.widget_stack_title_flip, View.GONE)
+            views.setViewVisibility(R.id.widget_stack_title, View.VISIBLE)
+            views.setTextViewText(R.id.widget_stack_title, title)
+        } else {
+            // Long name: pieces slide in one after another (ViewFlipper, started by the launcher).
+            views.setViewVisibility(R.id.widget_stack_title, View.GONE)
+            views.setViewVisibility(R.id.widget_stack_title_flip, View.VISIBLE)
+            TITLE_PART_IDS.forEachIndexed { i, id -> views.setTextViewText(id, pieces[i]) }
+            views.setContentDescription(R.id.widget_stack_title_flip, title)
+        }
         views.setTextViewText(R.id.widget_stack_date, card.date.format(DATE_FORMAT))
         if (remaining in 1 until DAY_MILLIS) {
             // Ticked by the launcher; replaced at the moment by the scheduler's refresh.
@@ -202,6 +214,11 @@ private class StackWidgetFactory(
 
     companion object {
         private const val MAX_CARDS = 10
+        private val TITLE_PART_IDS = listOf(
+            R.id.widget_stack_title_1,
+            R.id.widget_stack_title_2,
+            R.id.widget_stack_title_3
+        )
         private const val DAY_MILLIS = 24 * 60 * 60_000L
         private val DATE_FORMAT: DateTimeFormatter =
             DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault())

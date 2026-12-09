@@ -14,8 +14,7 @@
         android:layout_height="wrap_content"
         android:textSize="32sp" />
 
-    <!-- Two lines instead of a marquee: in a stack only one focused card can scroll, and a
-         scrolling title keeps the launcher redrawing. -->
+    <!-- Short names: one line. -->
     <TextView
         android:id="@+id/widget_stack_title"
         android:layout_width="match_parent"
@@ -23,11 +22,37 @@
         android:layout_marginTop="4dp"
         android:ellipsize="end"
         android:gravity="center"
-        android:lineSpacingMultiplier="0.95"
-        android:maxLines="2"
+        android:singleLine="true"
         android:textColor="@color/widget_stack_ink"
         android:textSize="15sp"
         android:textStyle="bold" />
+
+    <!-- Long names: three pieces that slide in one after another. A real marquee only runs on the
+         one focused text in a widget, which in a stack is often a hidden card, so this flipper is
+         used instead and works on every card, including the front one. -->
+    <ViewFlipper
+        android:id="@+id/widget_stack_title_flip"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:autoStart="true"
+        android:flipInterval="2200"
+        android:inAnimation="@anim/widget_title_in"
+        android:outAnimation="@anim/widget_title_out"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/widget_stack_title_1"
+            style="@style/WidgetStackTitlePart" />
+
+        <TextView
+            android:id="@+id/widget_stack_title_2"
+            style="@style/WidgetStackTitlePart" />
+
+        <TextView
+            android:id="@+id/widget_stack_title_3"
+            style="@style/WidgetStackTitlePart" />
+    </ViewFlipper>
 
     <TextView
         android:id="@+id/widget_stack_date"
