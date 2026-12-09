@@ -111,6 +111,11 @@ import com.eventstracker.ui.components.ParticleStyle
 import com.eventstracker.ui.components.celebrate
 import kotlinx.coroutines.delay
 import com.eventstracker.ui.components.AccentTile
+import com.eventstracker.ui.components.EventCard
+import com.eventstracker.domain.model.Event
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.eventstracker.ui.components.EditorialEyebrow
 import com.eventstracker.ui.components.BlobShape
 import com.eventstracker.ui.components.rememberHaptics
@@ -502,6 +507,21 @@ fun AddEditEventScreen(
                         )
                     }
                 }
+
+                EventPreviewCard(
+                    title = uiState.title,
+                    category = uiState.category,
+                    date = uiState.date,
+                    notes = uiState.notes,
+                    isFavorite = uiState.isFavorite,
+                    reminderType = uiState.reminderType,
+                    repeatRule = uiState.repeatRule,
+                    icon = uiState.icon,
+                    color = uiState.color,
+                    customCategoryName = uiState.customCategoryName,
+                    contactPhone = uiState.contactPhone,
+                    birthYear = uiState.birthYear
+                )
 
                 FormSection(title = "The moment", icon = Icons.Default.AutoAwesome) {
                     OutlinedTextField(
@@ -988,6 +1008,76 @@ fun AddEditEventScreen(
                 }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Live, non-interactive preview of the event as it will appear in lists. Built from the current
+ * form state and rendered with the real [EventCard]; a transparent overlay swallows all touches.
+ */
+@Composable
+private fun EventPreviewCard(
+    title: String,
+    category: EventCategory,
+    date: Long,
+    notes: String,
+    isFavorite: Boolean,
+    reminderType: ReminderType,
+    repeatRule: RepeatRule,
+    icon: String,
+    color: String,
+    customCategoryName: String,
+    contactPhone: String,
+    birthYear: Int?
+) {
+    val previewEvent = remember(
+        title, category, date, notes, isFavorite, reminderType, repeatRule,
+        icon, color, customCategoryName, contactPhone, birthYear
+    ) {
+        Event(
+            id = -1L,
+            title = title.trim().ifBlank { "Event name" },
+            category = category,
+            date = date,
+            notes = notes.trim(),
+            isFavorite = isFavorite,
+            reminderType = reminderType,
+            icon = icon.trim(),
+            color = color.trim(),
+            repeatRule = repeatRule,
+            customCategoryName = customCategoryName.trim(),
+            contactPhone = contactPhone.trim(),
+            birthYear = birthYear.takeIf { category == EventCategory.BIRTHDAY && customCategoryName.isBlank() }
+        )
+    }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "PREVIEW",
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+        )
+        Box(modifier = Modifier.fillMaxWidth().clearAndSetSemantics { }) {
+            EventCard(
+                event = previewEvent,
+                onClick = {},
+                onFavoriteClick = {},
+                onDeleteClick = null,
+                onSendWishesClick = null
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    }
+            )
         }
     }
 }

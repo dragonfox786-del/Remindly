@@ -63,6 +63,8 @@ import com.eventstracker.ui.components.CategoryColor
 import com.eventstracker.ui.components.DockClearance
 import com.eventstracker.ui.components.EmptyState
 import com.eventstracker.ui.components.EventCard
+import com.eventstracker.ui.components.RemovableItem
+import com.eventstracker.ui.components.rememberRemovalState
 import com.eventstracker.ui.components.staggeredAppear
 import com.eventstracker.ui.components.MetaPill
 import com.eventstracker.ui.components.OrganicBlob
@@ -93,6 +95,7 @@ fun FavoritesScreen(
     val uiState by viewModel.uiState.collectAsState()
     val authorize = rememberSensitiveAction()
     var eventToDelete by remember { mutableStateOf<Event?>(null) }
+    val removal = rememberRemovalState()
     var wishesTargetEvent by remember { mutableStateOf<Event?>(null) }
 
     eventToDelete?.let { target ->
@@ -104,8 +107,8 @@ fun FavoritesScreen(
                 TextButton(
                     onClick = {
                         authorize("Delete event") {
-                            viewModel.deleteEvent(target)
                             eventToDelete = null
+                            removal.remove(target.id) { viewModel.deleteEvent(target) }
                         }
                     }
                 ) {
@@ -265,14 +268,19 @@ fun FavoritesScreen(
                     }
 
                     itemsIndexed(uiState.events, key = { _, item -> item.id }) { index, event ->
-                        EventCard(
-                            modifier = Modifier.animateItemPlacement().staggeredAppear(index),
-                            event = event,
-                            onClick = { onNavigateToEditEvent(event.id) },
-                            onFavoriteClick = { viewModel.toggleFavorite(event) },
-                            onDeleteClick = { eventToDelete = event },
-                            onSendWishesClick = { wishesTargetEvent = event }
-                        )
+                        RemovableItem(
+                            visible = removal.removingId != event.id,
+                            modifier = Modifier.animateItemPlacement()
+                        ) {
+                            EventCard(
+                                modifier = Modifier.staggeredAppear(index),
+                                event = event,
+                                onClick = { onNavigateToEditEvent(event.id) },
+                                onFavoriteClick = { viewModel.toggleFavorite(event) },
+                                onDeleteClick = { eventToDelete = event },
+                                onSendWishesClick = { wishesTargetEvent = event }
+                            )
+                        }
                     }
                 }
             }

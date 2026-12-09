@@ -124,7 +124,10 @@ import com.eventstracker.ui.components.softGlowRing
 import com.eventstracker.ui.components.AccentTile
 import com.eventstracker.ui.components.CategoryColor
 import com.eventstracker.ui.components.DockClearance
+import com.eventstracker.ui.components.AnimatedFavoriteIcon
 import com.eventstracker.ui.components.EventCard
+import com.eventstracker.ui.components.RemovableItem
+import com.eventstracker.ui.components.rememberRemovalState
 import com.eventstracker.ui.components.HeaderIconButton
 import com.eventstracker.ui.components.InsetCardAccent
 import com.eventstracker.ui.components.MetaPill
@@ -222,13 +225,18 @@ fun MainScreen(
     }
 
     val authorize = rememberSensitiveAction()
-    uiState.pendingDeleteEvent?.let { eventToDelete ->
+    val removal = rememberRemovalState()
+    uiState.pendingDeleteEvent?.takeIf { it.id != removal.removingId }?.let { eventToDelete ->
         AlertDialog(
             onDismissRequest = { viewModel.dismissDeleteEvent() },
             title = { Text("Delete Event") },
             text = { Text("Are you sure you want to delete \"${eventToDelete.title}\"?") },
             confirmButton = {
-                TextButton(onClick = { authorize("Delete event") { viewModel.confirmDeleteEvent() } }) {
+                TextButton(onClick = {
+                    authorize("Delete event") {
+                        removal.remove(eventToDelete.id) { viewModel.confirmDeleteEvent() }
+                    }
+                }) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             },
@@ -423,14 +431,19 @@ fun MainScreen(
                         }
 
                         itemsIndexed(uiState.events, key = { _, item -> item.id }) { index, event ->
-                            EventCard(
-                                modifier = Modifier.animateItemPlacement().staggeredAppear(index),
-                                event = event,
-                                onClick = { onNavigateToEditEvent(event.id) },
-                                onFavoriteClick = { viewModel.toggleFavorite(event) },
-                                onDeleteClick = { viewModel.requestDeleteEvent(event) },
-                                onSendWishesClick = { viewModel.openWishes(event) }
-                            )
+                            RemovableItem(
+                                visible = removal.removingId != event.id,
+                                modifier = Modifier.animateItemPlacement()
+                            ) {
+                                EventCard(
+                                    modifier = Modifier.staggeredAppear(index),
+                                    event = event,
+                                    onClick = { onNavigateToEditEvent(event.id) },
+                                    onFavoriteClick = { viewModel.toggleFavorite(event) },
+                                    onDeleteClick = { viewModel.requestDeleteEvent(event) },
+                                    onSendWishesClick = { viewModel.openWishes(event) }
+                                )
+                            }
                         }
                     }
                 }
@@ -936,11 +949,12 @@ private fun FavoriteHighlightsSection(
                                     corner = 14.dp
                                 )
                                 Spacer(modifier = Modifier.weight(1f))
-                                Icon(
-                                    imageVector = Icons.Filled.Favorite,
-                                    contentDescription = "Favorite",
-                                    tint = FavoriteGold,
-                                    modifier = Modifier.size(18.dp)
+                                AnimatedFavoriteIcon(
+                                    isFavorite = event.isFavorite,
+                                    activeTint = FavoriteGold,
+                                    inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    size = 18.dp,
+                                    contentDescription = "Favorite"
                                 )
                             }
 
