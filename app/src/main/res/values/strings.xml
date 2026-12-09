@@ -3,6 +3,11 @@
     <string name="app_name">Remindly</string>
     <string name="widget_description">Shows your upcoming birthdays, anniversaries, and events</string>
     <string name="widget_countdown_description">Days left until your next event</string>
+    <string name="widget_stack_description">Swipe through your upcoming events, one card each</string>
+    <string name="widget_stack_label">Remindly Stack</string>
+    <string name="widget_stack_empty">No upcoming events</string>
+    <string name="widget_stack_empty_favorites">No favourite events yet. Mark events with ♥ in Remindly.</string>
+    <string name="widget_preview_stack_label">In 12 days</string>
     <string name="widget_wishes_description">Today\'s birthdays and events with quick call and WhatsApp wishes</string>
 
     <string name="widget_loading">Loading…</string>

@@ -49,6 +49,7 @@ data class SettingsUiState(
     val eventCount: Int = 0,
     val lastBackupTimestamp: Long = 0L,
     val widgetShowFavoritesFirst: Boolean = true,
+    val widgetFavoritesOnly: Boolean = false,
     val calendarMondayFirst: Boolean = true,
     val calendarPermissionGranted: Boolean = false,
     val customCategories: List<CustomCategory> = emptyList()
@@ -70,7 +71,8 @@ class SettingsViewModel @Inject constructor(
         val userName: String,
         val theme: String,
         val widgetShowFavoritesFirst: Boolean,
-        val calendarMondayFirst: Boolean
+        val calendarMondayFirst: Boolean,
+        val widgetFavoritesOnly: Boolean
     )
 
     private data class TransientSettingsState(
@@ -112,13 +114,15 @@ class SettingsViewModel @Inject constructor(
         settingsDataStore.userName,
         settingsDataStore.theme,
         settingsDataStore.widgetShowFavoritesFirst,
-        settingsDataStore.calendarMondayFirst
-    ) { userName, theme, widgetShowFavoritesFirst, calendarMondayFirst ->
+        settingsDataStore.calendarMondayFirst,
+        settingsDataStore.widgetFavoritesOnly
+    ) { userName, theme, widgetShowFavoritesFirst, calendarMondayFirst, widgetFavoritesOnly ->
         DisplayPrefs(
             userName = userName,
             theme = theme,
             widgetShowFavoritesFirst = widgetShowFavoritesFirst,
-            calendarMondayFirst = calendarMondayFirst
+            calendarMondayFirst = calendarMondayFirst,
+            widgetFavoritesOnly = widgetFavoritesOnly
         )
     }
 
@@ -164,6 +168,7 @@ class SettingsViewModel @Inject constructor(
             eventCount = backupPrefs.eventCount,
             lastBackupTimestamp = backupPrefs.lastBackupTimestamp,
             widgetShowFavoritesFirst = displayPrefs.widgetShowFavoritesFirst,
+            widgetFavoritesOnly = displayPrefs.widgetFavoritesOnly,
             calendarMondayFirst = displayPrefs.calendarMondayFirst,
             calendarPermissionGranted = transient.calendarPermissionGranted,
             customCategories = customCategories
@@ -253,6 +258,13 @@ class SettingsViewModel @Inject constructor(
     fun toggleWidgetFavoritesFirst(favoritesFirst: Boolean) {
         viewModelScope.launch {
             settingsDataStore.setWidgetShowFavoritesFirst(favoritesFirst)
+            EventWidget.updateAllWidgets(context)
+        }
+    }
+
+    fun toggleWidgetFavoritesOnly(favoritesOnly: Boolean) {
+        viewModelScope.launch {
+            settingsDataStore.setWidgetFavoritesOnly(favoritesOnly)
             EventWidget.updateAllWidgets(context)
         }
     }

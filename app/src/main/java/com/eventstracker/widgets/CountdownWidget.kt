@@ -42,11 +42,11 @@ import com.eventstracker.MainActivity
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.util.EventDateUtils
 import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Locale
 
 /** 1x1 (resizable to 2x1) countdown to a chosen event (or the next upcoming one). */
 class CountdownWidget : GlanceAppWidget() {
@@ -96,17 +96,27 @@ class CountdownWidget : GlanceAppWidget() {
             ?.let { it to EventDateUtils.nextOccurrenceDate(it, today, zoneId) }
             ?.takeIf { !it.second.isBefore(today) }
 
-        val next = chosen ?: events
-            .map { it to EventDateUtils.nextOccurrenceDate(it, today, zoneId) }
-            .filter { !it.second.isBefore(today) }
-            .minWithOrNull(
-                compareBy<Pair<Event, LocalDate>> { it.second }
-                    .thenBy { it.first.title.lowercase(Locale.US) }
-            )
-        val momentMillis = next?.let { (event, date) ->
+        fun momentOf(event: Event, date: LocalDate): Long {
             val eventTime = EventDateUtils.toLocalDateTime(event.date).toLocalTime()
-            EventDateUtils.occurrenceToInstantMillis(date.atTime(eventTime), zoneId)
+            return EventDateUtils.occurrenceToInstantMillis(date.atTime(eventTime), zoneId)
         }
+
+        // Automatic: pick by time (see CountdownPick), so a later event today is not hidden
+        // behind one that already happened.
+        val favoritesOnly = runCatching { entryPoint.settingsDataStore().widgetFavoritesOnly.first() }
+            .getOrDefault(false)
+        val next = chosen ?: CountdownPick.automatic(
+            events
+                .filter { !favoritesOnly || it.isFavorite }
+                .map { it to EventDateUtils.nextOccurrenceDate(it, today, zoneId) }
+                .filter { !it.second.isBefore(today) }
+                .map { (event, date) ->
+                    CountdownPick.Candidate(event, event.title, date, momentOf(event, date))
+                },
+            today,
+            nowMillis
+        )?.let { it.item to it.date }
+        val momentMillis = next?.let { (event, date) -> momentOf(event, date) }
         val display = if (next != null && momentMillis != null) {
             CountdownFormat.compute(momentMillis, next.second, today, nowMillis)
         } else {
@@ -224,14 +234,13 @@ class CountdownWidget : GlanceAppWidget() {
                 DaysBadge(context, event, display, 56.dp)
                 Spacer(modifier = GlanceModifier.width(10.dp))
                 Column(modifier = GlanceModifier.defaultWeight()) {
-                    Text(
+                    // Scrolls when the name is too long for the widget.
+                    MarqueeTitle(
+                        context = context,
                         text = event.displayTitle(),
-                        style = TextStyle(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = WidgetColors.ink
-                        ),
-                        maxLines = 1
+                        color = WidgetColors.ink,
+                        textSizeSp = 14f,
+                        modifier = GlanceModifier.fillMaxWidth()
                     )
                     Text(
                         text = if (display is CountdownDisplay.Today) "Today" else date.format(

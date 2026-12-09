@@ -456,6 +456,8 @@ private fun EventCardExpandedContent(
         )
     }
 
+    CountdownWidgetPinButton(event = event)
+
     Spacer(modifier = Modifier.height(14.dp))
 
     // With Call + SMS + Delete tiles the two text buttons get ~75dp each, too narrow for

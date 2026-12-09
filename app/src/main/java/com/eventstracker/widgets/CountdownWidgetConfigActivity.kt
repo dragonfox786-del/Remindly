@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.lifecycle.lifecycleScope
 import com.eventstracker.R
 import com.eventstracker.data.repository.EventRepository
@@ -157,14 +156,7 @@ class CountdownWidgetConfigActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 val glanceId = GlanceAppWidgetManager(appContext).getGlanceIdBy(widgetId)
-                updateAppWidgetState(appContext, glanceId) { prefs ->
-                    if (eventId == null) {
-                        prefs.remove(CountdownWidget.KEY_EVENT_ID)
-                    } else {
-                        prefs[CountdownWidget.KEY_EVENT_ID] = eventId
-                    }
-                }
-                CountdownWidget().update(appContext, glanceId)
+                CountdownWidgetPins.pin(appContext, glanceId, eventId)
             } catch (_: Exception) {
                 // Fall through: widget still gets added with the automatic default.
             }

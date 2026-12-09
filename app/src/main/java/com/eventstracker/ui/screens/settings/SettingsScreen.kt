@@ -518,6 +518,12 @@ fun SettingsScreen(
                     }
                 ),
                 QuickToggle(
+                    icon = Icons.Default.Widgets,
+                    title = "Widgets: Favorites Only",
+                    checked = uiState.widgetFavoritesOnly,
+                    onToggle = { viewModel.toggleWidgetFavoritesOnly(!uiState.widgetFavoritesOnly) }
+                ),
+                QuickToggle(
                     icon = Icons.Default.Sync,
                     title = "On-device Auto Backup",
                     checked = uiState.autoBackupEnabled,
