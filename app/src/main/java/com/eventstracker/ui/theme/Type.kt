@@ -2,9 +2,9 @@ package com.eventstracker.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.googlefonts.Font
 import androidx.compose.ui.text.googlefonts.GoogleFont
 import androidx.compose.ui.unit.sp
 import com.eventstracker.R
@@ -17,7 +17,10 @@ private val FontProvider = GoogleFont.Provider(
 
 private fun googleFamily(name: String, vararg weights: FontWeight): FontFamily {
     val googleFont = GoogleFont(name)
-    return FontFamily(weights.map { w -> Font(googleFont = googleFont, fontProvider = FontProvider, weight = w) })
+    return FontFamily(
+        *weights.map { w -> Font(googleFont = googleFont, fontProvider = FontProvider, weight = w) }
+            .toTypedArray()
+    )
 }
 
 /** Headings / event titles: Fraunces (downloadable). Falls back to the system font if unavailable. */
