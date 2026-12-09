@@ -11,6 +11,7 @@ import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
 import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.domain.util.EventDuplicateKey
 import com.eventstracker.notifications.CountdownNotificationManager
 import com.eventstracker.notifications.ReminderScheduler
 import com.eventstracker.ui.permissions.PermissionHelper
@@ -66,6 +67,10 @@ class ContactsImporter @Inject constructor(
 
             val resolver = context.contentResolver
             val phoneMap = loadPhoneNumbersMap(resolver)
+            // Read the event table once; contact scans can contain hundreds of candidates.
+            val existingByDuplicateKey = eventRepository.getAllEventsOnce().associateBy {
+                EventDuplicateKey.create(it.title, it.category, it.date)
+            }
 
             val nowMillis = System.currentTimeMillis()
             val zoneId = ZoneId.systemDefault()
@@ -153,11 +158,9 @@ class ContactsImporter @Inject constructor(
                     )
                     val phoneNumber = phoneMap[contactId].orEmpty()
                     val birthYear = plausibleBirthYear(parsedDate.year, category)
-                    val duplicate = eventRepository.findDuplicate(
-                        title = contactName,
-                        date = eventDateMillis,
-                        category = category
-                    )
+                    val duplicate = existingByDuplicateKey[
+                        EventDuplicateKey.create(contactName, category, eventDateMillis)
+                    ]
                     val needsUpdate = duplicate != null && (
                         (duplicate.contactPhone.isBlank() && phoneNumber.isNotBlank()) ||
                             (duplicate.birthYear == null && birthYear != null)
@@ -197,10 +200,17 @@ class ContactsImporter @Inject constructor(
                     return@runCatching emptyList()
                 }
 
+                // Read once and deduplicate in memory rather than issuing one Room query per contact.
+                val existingEvents = eventRepository.getAllEventsOnce()
+                val existingById = existingEvents.associateBy { it.id }
+                val knownDuplicateKeys = existingEvents.mapTo(mutableSetOf()) {
+                    EventDuplicateKey.create(it.title, it.category, it.date)
+                }
+
                 // Update candidates: fill phone/birth year on the existing event, nothing else.
                 val updatedEvents = mutableListOf<Event>()
                 for (candidate in eligible.filter { it.existingEventId != null }) {
-                    val existing = eventRepository.getEventById(candidate.existingEventId!!) ?: continue
+                    val existing = candidate.existingEventId?.let(existingById::get) ?: continue
                     val newPhone = if (existing.contactPhone.isBlank()) candidate.phoneNumber else existing.contactPhone
                     val newYear = existing.birthYear ?: candidate.birthYear
                     if (newPhone == existing.contactPhone && newYear == existing.birthYear) continue
@@ -214,41 +224,26 @@ class ContactsImporter @Inject constructor(
 
                 val newEvents = mutableListOf<Event>()
                 for (candidate in eligible.filter { it.existingEventId == null }) {
-                    val existing = eventRepository.findDuplicate(
-                        title = candidate.name,
-                        date = candidate.eventDateMillis,
-                        category = candidate.category
+                    val duplicateKey = EventDuplicateKey.create(
+                        candidate.name,
+                        candidate.category,
+                        candidate.eventDateMillis
                     )
-                    if (existing != null) continue
-
-                    val candidateDate = EventDateUtils.toLocalDate(candidate.eventDateMillis)
-                    val duplicateInBatch = newEvents.any { accepted ->
-                        if (!accepted.title.trim().equals(candidate.name.trim(), ignoreCase = true) ||
-                            accepted.category != candidate.category
-                        ) {
-                            false
-                        } else {
-                            val acceptedDate = EventDateUtils.toLocalDate(accepted.date)
-                            acceptedDate.month == candidateDate.month &&
-                                acceptedDate.dayOfMonth == candidateDate.dayOfMonth
-                        }
-                    }
-                    if (!duplicateInBatch) {
-                        newEvents.add(
-                            Event(
-                                title = candidate.name.trim(),
-                                category = candidate.category,
-                                date = candidate.eventDateMillis,
-                                notes = "Imported from contacts",
-                                isFavorite = false,
-                                reminderType = defaultReminderType,
-                                source = "contacts",
-                                repeatRule = RepeatRule.YEARLY,
-                                contactPhone = candidate.phoneNumber,
-                                birthYear = candidate.birthYear
-                            )
+                    if (!knownDuplicateKeys.add(duplicateKey)) continue
+                    newEvents.add(
+                        Event(
+                            title = candidate.name.trim(),
+                            category = candidate.category,
+                            date = candidate.eventDateMillis,
+                            notes = "Imported from contacts",
+                            isFavorite = false,
+                            reminderType = defaultReminderType,
+                            source = "contacts",
+                            repeatRule = RepeatRule.YEARLY,
+                            contactPhone = candidate.phoneNumber,
+                            birthYear = candidate.birthYear
                         )
-                    }
+                    )
                 }
 
                 val insertedEvents = if (newEvents.isEmpty()) {

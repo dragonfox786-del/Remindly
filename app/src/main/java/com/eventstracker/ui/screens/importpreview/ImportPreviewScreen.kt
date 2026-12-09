@@ -92,12 +92,10 @@ import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.ui.components.AccentTile
+import com.eventstracker.ui.components.CategoryColor
 import com.eventstracker.ui.components.EditorialEyebrow
 import com.eventstracker.ui.components.HeaderIconButton
 import com.eventstracker.ui.permissions.PermissionHelper
-import com.eventstracker.ui.theme.AnniversaryPurple
-import com.eventstracker.ui.theme.BirthdayOrange
-import com.eventstracker.ui.theme.OtherBlue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
@@ -269,9 +267,9 @@ fun ImportPreviewScreen(
                         Icons.Default.CalendarMonth
                     },
                     accentColor = if (uiState.source == ImportSource.CONTACTS) {
-                        BirthdayOrange
+                        CategoryColor(EventCategory.BIRTHDAY)
                     } else {
-                        OtherBlue
+                        CategoryColor(EventCategory.OTHER)
                     },
                     size = 44.dp,
                     corner = 16.dp
@@ -507,7 +505,13 @@ private fun ImportPreviewContent(
                 buildString {
                     append("${uiState.selectedCount} of ${uiState.eligibleCount} selected")
                     if (uiState.updateCount > 0) {
-                        append(" • ${uiState.updateCount} will add phone")
+                        append(
+                            if (uiState.source == ImportSource.CONTACTS) {
+                                " • ${uiState.updateCount} will add missing contact details"
+                            } else {
+                                " • ${uiState.updateCount} will update imported events"
+                            }
+                        )
                     }
                     if (uiState.duplicateCount > 0) {
                         append(" • ${uiState.duplicateCount} already added")
@@ -706,7 +710,7 @@ private fun ContactCandidateCard(
     formattedDate: String,
     onToggle: () -> Unit
 ) {
-    val accentColor = categoryAccentColor(candidate.category)
+    val accentColor = CategoryColor(candidate.category)
 
     Card(
         modifier = Modifier
@@ -825,7 +829,7 @@ private fun CalendarCandidateCard(
     formattedDate: String,
     onToggle: () -> Unit
 ) {
-    val accentColor = categoryAccentColor(candidate.category)
+    val accentColor = CategoryColor(candidate.category)
 
     Card(
         modifier = Modifier
@@ -1110,11 +1114,6 @@ private fun EmptyCandidatesState(
     }
 }
 
-private fun categoryAccentColor(category: EventCategory): Color = when (category) {
-    EventCategory.BIRTHDAY -> BirthdayOrange
-    EventCategory.ANNIVERSARY -> AnniversaryPurple
-    EventCategory.OTHER -> OtherBlue
-}
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this

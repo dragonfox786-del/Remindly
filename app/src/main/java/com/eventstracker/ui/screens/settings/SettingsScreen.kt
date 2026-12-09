@@ -464,7 +464,7 @@ fun SettingsScreen(
                 .format(DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm", Locale.getDefault()))
             "Last backup: $formatted"
         } else {
-            "Save events, categories & settings to JSON"
+            "Portable JSON export • Android cloud/device backup is off"
         }
     }
 
@@ -519,7 +519,7 @@ fun SettingsScreen(
                 ),
                 QuickToggle(
                     icon = Icons.Default.Sync,
-                    title = "Auto Backup",
+                    title = "On-device Auto Backup",
                     checked = uiState.autoBackupEnabled,
                     onToggle = { viewModel.toggleAutoBackup(!uiState.autoBackupEnabled) }
                 )
@@ -576,7 +576,7 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Keep a daily local copy of your events so you never lose them.",
+                            text = "Keep one private daily copy on this device. It is not uploaded or transferred; use Export Backup for a portable copy.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -762,7 +762,7 @@ fun SettingsScreen(
                 SettingsItem(
                     icon = Icons.Default.Download,
                     title = "Import Backup",
-                    subtitle = "Restore events, categories & settings from JSON",
+                    subtitle = "Restore a portable JSON backup • no automatic cloud restore",
                     onClick = { viewModel.showImportDialog() },
                     showChevron = true,
                     blob = true
@@ -893,7 +893,7 @@ fun SettingsScreen(
                 SettingsItem(
                     icon = Icons.Default.Info,
                     title = "Version",
-                    subtitle = "1.0.0",
+                    subtitle = "1.0.1",
                     onClick = { }
                 )
             }

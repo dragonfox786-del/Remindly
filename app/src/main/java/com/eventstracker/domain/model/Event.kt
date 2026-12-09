@@ -104,7 +104,10 @@ data class Event(
     val customCategoryName: String = "",
     val contactPhone: String = "",
     /** Year of birth / first occurrence when actually known (e.g. from Contacts); null otherwise. */
-    val birthYear: Int? = null
+    val birthYear: Int? = null,
+    /** Stable source identifiers used to reconcile imported device-calendar events. */
+    val sourceCalendarId: Long? = null,
+    val sourceCalendarEventId: Long? = null
 ) {
     fun effectiveIcon(): String = icon.ifBlank { category.emoji }
 

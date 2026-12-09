@@ -13,8 +13,8 @@ android {
         applicationId = "com.eventstracker"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -31,6 +31,17 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        // Private release key, never committed: CI decodes it from GitHub Secrets and passes the
+        // path and passwords through these environment variables.
+        val releaseStore = System.getenv("RELEASE_KEYSTORE_PATH")
+        if (!releaseStore.isNullOrBlank() && file(releaseStore).exists()) {
+            create("release") {
+                storeFile = file(releaseStore)
+                storePassword = System.getenv("RELEASE_STORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -38,13 +49,17 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            // Optimized build for daily use: R8 + resource shrinking make Compose much faster than
-            // the debuggable build. Signed with the same fixed key so it installs over debug builds.
+            // Signed with the private release key when it is configured (CI); otherwise unsigned.
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+    }
+
+    // Room's MigrationTestHelper reads the exported schemas (app/schemas) from test assets.
+    sourceSets {
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
     }
 
     lint {
@@ -136,4 +151,9 @@ dependencies {
     // Unit Tests
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
+
+    // Room migration verification (instrumented database test only; no UI tests).
+    androidTestImplementation("androidx.test:runner:1.5.2")
+    androidTestImplementation("androidx.test.ext:junit:1.1.5")
+    androidTestImplementation("androidx.room:room-testing:2.6.1")
 }

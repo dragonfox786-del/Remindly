@@ -35,6 +35,17 @@ A modern Android application for managing and remembering important life events 
 
 Debug APK builds automatically via GitHub Actions on push to main branch.
 
+- Debug APKs use the repository's fixed test key for repeatable private device installs.
+- Release APKs produced by CI are unsigned. Sign a production release with a private key kept outside this repository.
+- The fixed debug key is only for repeatable private device installs; never use it for a public production release.
+
+## Local-first backup policy
+
+Android system cloud backup and device-transfer backup are disabled. The daily automatic backup
+is a single atomic JSON file in app-private internal storage and is intended for same-device recovery.
+Use Settings → Backup & Data → Export Backup to create a portable JSON copy in Downloads before
+migrating, reinstalling, or moving to another phone.
+
 Or build locally:
 ```bash
 ./gradlew assembleDebug

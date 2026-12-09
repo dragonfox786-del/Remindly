@@ -4,11 +4,13 @@ import com.eventstracker.data.local.CustomCategoryDao
 import com.eventstracker.data.local.CustomCategoryEntity
 import com.eventstracker.data.local.EventDao
 import com.eventstracker.data.local.EventEntity
+import com.eventstracker.data.local.RemindlyDatabase
 import com.eventstracker.domain.model.CustomCategory
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.util.EventDateUtils
-import com.eventstracker.domain.util.TitleMatcher
+import com.eventstracker.domain.util.EventDuplicateKey
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
@@ -19,7 +21,8 @@ import javax.inject.Singleton
 @Singleton
 class EventRepository @Inject constructor(
     private val eventDao: EventDao,
-    private val customCategoryDao: CustomCategoryDao
+    private val customCategoryDao: CustomCategoryDao,
+    private val database: RemindlyDatabase
 ) {
     fun getAllEvents(): Flow<List<Event>> =
         eventDao.getAllEvents().map { entities ->
@@ -81,6 +84,24 @@ class EventRepository @Inject constructor(
     suspend fun getAllEventsOnce(): List<Event> =
         eventDao.getAllEventsOnce().map { it.toDomain() }
 
+    /** Persist restore events and custom categories atomically in the same Room transaction. */
+    suspend fun importSnapshot(events: List<Event>, categories: List<CustomCategory>) {
+        database.withTransaction {
+            if (events.isNotEmpty()) {
+                eventDao.insertEvents(events.map { EventEntity.fromDomain(it) })
+            }
+            val existingNames = customCategoryDao.getAllCategoriesOnce()
+                .map { it.name.trim().lowercase(java.util.Locale.US) }
+                .toMutableSet()
+            categories.forEach { category ->
+                val normalized = category.name.trim().lowercase(java.util.Locale.US)
+                if (normalized.isNotBlank() && existingNames.add(normalized)) {
+                    customCategoryDao.insertCategory(CustomCategoryEntity.fromDomain(category.copy(id = 0)))
+                }
+            }
+        }
+    }
+
     suspend fun insertEvent(event: Event): Long =
         eventDao.insertEvent(EventEntity.fromDomain(event))
 
@@ -102,29 +123,11 @@ class EventRepository @Inject constructor(
         eventDao.deleteAllEvents()
 
     suspend fun findDuplicate(title: String, date: Long, category: EventCategory): Event? {
-        // [date] is a floating event date; compare calendar dates decoded at UTC.
-        val targetDate = EventDateUtils.toLocalDate(date)
-        val candidates = if (category == EventCategory.BIRTHDAY) {
-            // "Jane Doe" (Contacts) and "Jane Doe's birthday" (Birthdays calendar) are the same person.
-            val personKey = TitleMatcher.birthdayPersonKey(title)
-            eventDao.getAllEventsOnce()
-                .map { it.toDomain() }
-                .filter { it.category == EventCategory.BIRTHDAY && TitleMatcher.birthdayPersonKey(it.title) == personKey }
-        } else {
-            eventDao.findByNormalizedTitle(title).map { it.toDomain() }
-        }
-        return candidates.firstOrNull { existing ->
-            if (existing.category != category) {
-                false
-            } else {
-                val existingDate = EventDateUtils.toLocalDate(existing.date)
-                if (EventDateUtils.isAnnualRecurring(category) && EventDateUtils.isAnnualRecurring(existing.category)) {
-                    existingDate.month == targetDate.month && existingDate.dayOfMonth == targetDate.dayOfMonth
-                } else {
-                    existingDate == targetDate
-                }
-            }
-        }
+        val targetKey = EventDuplicateKey.create(title, category, date)
+        return eventDao.getAllEventsOnce()
+            .asSequence()
+            .map { it.toDomain() }
+            .firstOrNull { EventDuplicateKey.create(it.title, it.category, it.date) == targetKey }
     }
 
     suspend fun findDuplicate(title: String, date: Long): Event? =

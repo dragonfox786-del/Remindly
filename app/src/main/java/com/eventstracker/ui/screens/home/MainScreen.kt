@@ -106,6 +106,7 @@ import com.eventstracker.domain.util.SuggestionGroup
 import com.eventstracker.domain.util.SuggestionAction
 import com.eventstracker.ui.components.AccentTile
 import com.eventstracker.ui.components.CategoryColor
+import com.eventstracker.ui.components.CategoryColor
 import com.eventstracker.ui.components.DockClearance
 import com.eventstracker.ui.components.EventCard
 import com.eventstracker.ui.components.HeaderIconButton
@@ -123,7 +124,6 @@ import com.eventstracker.ui.theme.FavoriteGold
 import com.eventstracker.ui.theme.PastelBlush
 import com.eventstracker.ui.theme.PastelLime
 import com.eventstracker.ui.theme.PastelSky
-import com.eventstracker.ui.theme.resolveEventAccentColor
 import com.eventstracker.ui.util.rememberToday
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -681,7 +681,7 @@ private fun HeroPageContent(
                     Spacer(modifier = Modifier.height(10.dp))
                     MetaPill(
                         text = EventDateUtils.getDetailedCountdownText(nextEvent),
-                        accentColor = resolveEventAccentColor(nextEvent)
+                        accentColor = CategoryColor(nextEvent.category, nextEvent.color)
                     )
                 } else {
                     Text(

@@ -14,11 +14,9 @@ import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.data.repository.EventRepository
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
+import com.eventstracker.ui.theme.categoryColor as resolveCategoryColor
 import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.ui.permissions.PermissionHelper
-import com.eventstracker.ui.theme.AnniversaryPurple
-import com.eventstracker.ui.theme.BirthdayOrange
-import com.eventstracker.ui.theme.OtherBlue
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -157,11 +155,7 @@ class CountdownNotificationManager @Inject constructor(
         nowMillis: Long,
         zoneId: ZoneId
     ) {
-        val categoryColor = when (event.category) {
-            EventCategory.BIRTHDAY -> BirthdayOrange
-            EventCategory.ANNIVERSARY -> AnniversaryPurple
-            EventCategory.OTHER -> OtherBlue
-        }
+        val categoryColor = resolveCategoryColor(event.category)
 
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             data = NotificationIntents.uri(event.id, NotificationIntents.KIND_COUNTDOWN, NotificationIntents.ACTION_OPEN)

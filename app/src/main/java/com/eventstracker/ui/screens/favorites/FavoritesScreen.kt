@@ -57,6 +57,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.ui.components.AccentTile
+import com.eventstracker.ui.components.CategoryColor
 import com.eventstracker.ui.components.DockClearance
 import com.eventstracker.ui.components.EmptyState
 import com.eventstracker.ui.components.EventCard
@@ -72,7 +73,6 @@ import com.eventstracker.ui.navigation.Screen
 import com.eventstracker.ui.theme.FavoriteGold
 import com.eventstracker.ui.theme.PastelBlush
 import com.eventstracker.ui.theme.PastelLime
-import com.eventstracker.ui.theme.resolveEventAccentColor
 import com.eventstracker.ui.util.rememberToday
 import java.time.LocalDate
 import java.time.ZoneId
@@ -285,7 +285,7 @@ private fun FavoriteSuggestionRow(
     onClick: () -> Unit,
     onFavoriteClick: () -> Unit
 ) {
-    val accentColor = resolveEventAccentColor(event)
+    val accentColor = CategoryColor(event.category, event.color)
     val favoriteDescription = "Add ${event.displayTitle()} to favorites"
     Card(
         modifier = Modifier
@@ -354,7 +354,7 @@ private fun FavoriteSpotlightCard(
     onEditClick: () -> Unit,
     onSendWishesClick: () -> Unit
 ) {
-    val accentColor = resolveEventAccentColor(event)
+    val accentColor = CategoryColor(event.category, event.color)
     val dateFormatter = remember { DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.getDefault()) }
     val nextDate = EventDateUtils.nextOccurrenceDate(event, today, zoneId)
     val daysUntil = ChronoUnit.DAYS.between(today, nextDate)
