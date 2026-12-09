@@ -37,23 +37,23 @@ class CountdownFormatTest {
 
     @Test
     fun underTwentyFourHoursShowsHoursAcrossMidnight() {
-        assertEquals(CountdownDisplay.Hours(18, 1), compute(LocalDateTime.of(2026, 6, 19, 23, 59)))
+        assertEquals(CountdownDisplay.Hours(instant(eventAt)), compute(LocalDateTime.of(2026, 6, 19, 23, 59)))
     }
 
     @Test
     fun hoursAndMinutesOnEventDay() {
-        assertEquals(CountdownDisplay.Hours(5, 20), compute(LocalDateTime.of(2026, 6, 20, 12, 40)))
+        assertEquals(CountdownDisplay.Hours(instant(eventAt)), compute(LocalDateTime.of(2026, 6, 20, 12, 40)))
     }
 
     @Test
     fun underAnHourShowsMinutesOnly() {
-        assertEquals(CountdownDisplay.Hours(0, 45), compute(LocalDateTime.of(2026, 6, 20, 17, 15)))
+        assertEquals(CountdownDisplay.Hours(instant(eventAt)), compute(LocalDateTime.of(2026, 6, 20, 17, 15)))
     }
 
     @Test
     fun partialMinuteRoundsUp() {
         assertEquals(
-            CountdownDisplay.Hours(0, 1),
+            CountdownDisplay.Hours(instant(eventAt)),
             compute(LocalDateTime.of(2026, 6, 20, 17, 59, 10))
         )
     }
@@ -77,15 +77,9 @@ class CountdownFormatTest {
     }
 
     @Test
-    fun labels() {
-        assertEquals("5h 20m", CountdownFormat.hoursLabel(5, 20))
-        assertEquals("1h 0m", CountdownFormat.hoursLabel(1, 0))
-        assertEquals("45m", CountdownFormat.hoursLabel(0, 45))
-    }
-
-    @Test
-    fun nextMinuteBoundaryIsStrictlyAfterNow() {
-        assertEquals(120_000L, CountdownFormat.nextMinuteBoundary(60_001L))
-        assertEquals(120_000L, CountdownFormat.nextMinuteBoundary(60_000L))
+    fun dayLabels() {
+        assertEquals("Today!", CountdownFormat.dayLabel(0))
+        assertEquals("Tomorrow", CountdownFormat.dayLabel(1))
+        assertEquals("In 5 days", CountdownFormat.dayLabel(5))
     }
 }

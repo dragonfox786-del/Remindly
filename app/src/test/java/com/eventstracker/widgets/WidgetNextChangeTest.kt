@@ -1,9 +1,7 @@
 package com.eventstracker.widgets
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 
@@ -40,11 +38,17 @@ class WidgetNextChangeTest {
     }
 
     @Test
-    fun countdownHoursModeStepsEveryMinute() {
+    fun countdownInHoursModeWaitsForMomentNotMinutes() {
         val moment = ms(LocalDateTime.of(2026, 6, 15, 18, 0))
-        val now = moment - 5 * hour - 20 * minute // exactly 320 min left
-        // ceil(remaining) = 320; text becomes 319 once remaining <= 319 min.
-        assertEquals(moment - 319 * minute, WidgetNextChange.countdownChange(moment, now, zone))
+        val now = moment - 5 * hour - 20 * minute
+        assertEquals(moment, WidgetNextChange.countdownChange(moment, now, zone))
+    }
+
+    @Test
+    fun countdownHoursModeCrossingMidnightUsesMidnightFirst() {
+        val moment = ms(LocalDateTime.of(2026, 6, 16, 6, 0))
+        val now = ms(LocalDateTime.of(2026, 6, 15, 20, 0))
+        assertEquals(ms(LocalDateTime.of(2026, 6, 16, 0, 0)), WidgetNextChange.countdownChange(moment, now, zone))
     }
 
     @Test
@@ -55,33 +59,27 @@ class WidgetNextChangeTest {
     }
 
     @Test
-    fun detailedSameDayIsMinuteGranular() {
-        val moment = ms(LocalDateTime.of(2026, 6, 15, 18, 0))
-        val now = moment - 90 * minute - 30_000L // 90.5 min left -> "In 1h 30m"
-        val date = LocalDate.of(2026, 6, 15)
-        assertEquals(moment - 90 * minute + 1, WidgetNextChange.detailedCountdownChange(moment, date, date, now))
-    }
-
-    @Test
-    fun detailedLastMinuteChangesAtMoment() {
-        val moment = ms(LocalDateTime.of(2026, 6, 15, 18, 0))
-        val date = LocalDate.of(2026, 6, 15)
-        assertEquals(moment, WidgetNextChange.detailedCountdownChange(moment, date, date, moment - 20_000L))
-    }
-
-    @Test
-    fun detailedTomorrowIsHourly() {
-        val moment = ms(LocalDateTime.of(2026, 6, 16, 18, 0))
-        val now = ms(LocalDateTime.of(2026, 6, 15, 20, 30)) // 21.5h left
-        val next = WidgetNextChange.detailedCountdownChange(moment, LocalDate.of(2026, 6, 16), LocalDate.of(2026, 6, 15), now)
-        assertEquals(moment - 21 * hour + 1, next)
-    }
-
-    @Test
-    fun detailedFarOrPastNeedsNoSpecialTick() {
+    fun eventsNoneUsesMidnight() {
         val now = ms(LocalDateTime.of(2026, 6, 15, 10, 0))
-        val today = LocalDate.of(2026, 6, 15)
-        assertNull(WidgetNextChange.detailedCountdownChange(now + 5 * 24 * hour, today.plusDays(5), today, now))
-        assertNull(WidgetNextChange.detailedCountdownChange(now - hour, today, today, now))
+        assertEquals(ms(LocalDateTime.of(2026, 6, 16, 0, 0)), WidgetNextChange.eventsChange(emptyList(), now, zone))
+    }
+
+    @Test
+    fun eventsPicksEarliestMomentOrChronometerStart() {
+        val now = ms(LocalDateTime.of(2026, 6, 15, 10, 0))
+        val soon = now + 3 * hour
+        val later = now + 30 * hour // chronometer starts in 6h
+        val far = now + 10 * 24 * hour
+        assertEquals(soon, WidgetNextChange.eventsChange(listOf(far, later, soon), now, zone))
+        assertEquals(later - 24 * hour + 1, WidgetNextChange.eventsChange(listOf(far, later), now, zone))
+    }
+
+    @Test
+    fun eventsIgnorePastMoments() {
+        val now = ms(LocalDateTime.of(2026, 6, 15, 10, 0))
+        assertEquals(
+            ms(LocalDateTime.of(2026, 6, 16, 0, 0)),
+            WidgetNextChange.eventsChange(listOf(now - hour), now, zone)
+        )
     }
 }

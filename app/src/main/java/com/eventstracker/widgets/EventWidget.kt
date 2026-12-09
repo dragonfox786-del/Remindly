@@ -157,16 +157,11 @@ class EventWidget : GlanceAppWidget() {
         val shown = upcomingItems.take(5)
 
         // Earliest instant at which any displayed text can change (see WidgetNextChange).
-        var nextChange = WidgetNextChange.nextLocalMidnight(nowMillis, zoneId)
-        shown.forEach { item ->
+        val moments = shown.map { item ->
             val eventTime = EventDateUtils.toLocalDateTime(item.event.date).toLocalTime()
-            val moment = EventDateUtils.occurrenceToInstantMillis(
-                item.sortDate.atTime(eventTime),
-                zoneId
-            )
-            WidgetNextChange.detailedCountdownChange(moment, item.sortDate, today, nowMillis)
-                ?.let { nextChange = minOf(nextChange, it) }
+            EventDateUtils.occurrenceToInstantMillis(item.sortDate.atTime(eventTime), zoneId)
         }
+        val nextChange = WidgetNextChange.eventsChange(moments, nowMillis, zoneId)
         runCatching {
             WidgetRefreshScheduler.report(
                 context,
@@ -331,14 +326,14 @@ class EventWidget : GlanceAppWidget() {
                     maxLines = 2
                 )
                 Spacer(modifier = GlanceModifier.height(4.dp))
-                Text(
-                    text = "⏳ ${EventDateUtils.getDetailedCountdownText(nextEvent, nowMillis, zoneId)}",
-                    style = TextStyle(
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = secondaryWhiteColor
-                    ),
-                    maxLines = 1
+                EventCountdownLine(
+                    context = context,
+                    event = nextEvent,
+                    nowMillis = nowMillis,
+                    zoneId = zoneId,
+                    color = secondaryWhiteColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
@@ -502,19 +497,58 @@ class EventWidget : GlanceAppWidget() {
                                 ),
                                 maxLines = 1
                             )
-                            Text(
-                                text = "⏳ ${EventDateUtils.getDetailedCountdownText(event, nowMillis, zoneId)}",
-                                style = TextStyle(
-                                    fontSize = 11.sp,
-                                    color = eventAccentColor(event)
-                                ),
-                                maxLines = 1
+                            EventCountdownLine(
+                                context = context,
+                                event = event,
+                                nowMillis = nowMillis,
+                                zoneId = zoneId,
+                                color = eventAccentColor(event),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
                     Spacer(modifier = GlanceModifier.height(4.dp))
                 }
             }
+        }
+    }
+
+    /**
+     * "⏳ " + launcher-ticked chronometer when the moment is under 24h away, otherwise day-level text
+     * ("Today!", "Tomorrow", "In N days"); never the hourly form, which would need hourly redraws.
+     */
+    @Composable
+    private fun EventCountdownLine(
+        context: Context,
+        event: Event,
+        nowMillis: Long,
+        zoneId: ZoneId,
+        color: ColorProvider,
+        fontSize: androidx.compose.ui.unit.TextUnit,
+        fontWeight: FontWeight
+    ) {
+        val today = EventDateUtils.instantToLocalDate(nowMillis, zoneId)
+        val date = EventDateUtils.nextOccurrenceDate(event, today, zoneId)
+        val eventTime = EventDateUtils.toLocalDateTime(event.date).toLocalTime()
+        val moment = EventDateUtils.occurrenceToInstantMillis(date.atTime(eventTime), zoneId)
+        val remaining = moment - nowMillis
+        if (remaining > 0L && remaining < 24 * 60 * 60_000L) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "⏳ ",
+                    style = TextStyle(fontSize = fontSize, fontWeight = fontWeight, color = color),
+                    maxLines = 1
+                )
+                CountdownChronometer(context, moment, color, fontSize.value)
+            }
+        } else {
+            val days = java.time.temporal.ChronoUnit.DAYS.between(today, date)
+            Text(
+                text = "⏳ ${CountdownFormat.dayLabel(days)}",
+                style = TextStyle(fontSize = fontSize, fontWeight = fontWeight, color = color),
+                maxLines = 1
+            )
         }
     }
 

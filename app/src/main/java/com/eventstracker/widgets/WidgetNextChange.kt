@@ -2,16 +2,13 @@ package com.eventstracker.widgets
 
 import java.time.Instant
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 
 /**
  * Pure math: the next instant at which a widget's displayed text can change. No Android dependencies.
  * All results are strictly greater than the `nowMillis` passed in.
  */
 object WidgetNextChange {
-    private const val MINUTE_MILLIS = 60_000L
-    private const val HOUR_MILLIS = 60 * MINUTE_MILLIS
-    private const val DAY_MILLIS = 24 * HOUR_MILLIS
+    private const val DAY_MILLIS = 24 * 60 * 60_000L
 
     /** Start of the next local calendar day after [nowMillis]. */
     fun nextLocalMidnight(nowMillis: Long, zoneId: ZoneId): Long =
@@ -19,50 +16,23 @@ object WidgetNextChange {
             .atStartOfDay(zoneId).toInstant().toEpochMilli()
 
     /**
-     * Countdown widget. In hours mode (event moment within the next 24h) the text is
-     * ceil(remaining minutes), so it changes when that ceiling steps down. Otherwise it changes when
-     * hours mode begins (moment - 24h) or at local midnight, whichever is first.
+     * Instants at which an event's widget text must change: when the live chronometer should start
+     * (moment - 24h, +1ms so remaining is strictly under 24h) and at the moment itself. Only those still in the future (> [nowMillis]).
+     */
+    private fun momentChanges(momentMillis: Long, nowMillis: Long): List<Long> =
+        listOf(momentMillis - DAY_MILLIS + 1, momentMillis).filter { it > nowMillis }
+
+    /**
+     * Countdown widget: min(next local midnight, moment - 24h, moment), considering only future
+     * instants. The hours-mode countdown itself is ticked by the launcher (Chronometer).
      */
     fun countdownChange(momentMillis: Long?, nowMillis: Long, zoneId: ZoneId): Long {
         val midnight = nextLocalMidnight(nowMillis, zoneId)
         if (momentMillis == null) return midnight
-        val remaining = momentMillis - nowMillis
-        if (remaining <= 0L) return midnight
-        if (remaining < DAY_MILLIS) {
-            val minutesCeil = (remaining + MINUTE_MILLIS - 1) / MINUTE_MILLIS
-            // Text switches to (minutesCeil - 1) once remaining <= (minutesCeil - 1) minutes.
-            val next = momentMillis - (minutesCeil - 1) * MINUTE_MILLIS
-            return minOf(midnight, if (next > nowMillis) next else nowMillis + 1)
-        }
-        val enterHours = momentMillis - DAY_MILLIS + 1
-        return if (enterHours > nowMillis) minOf(midnight, enterHours) else midnight
+        return (momentChanges(momentMillis, nowMillis) + midnight).min()
     }
 
-    /**
-     * Matches EventDateUtils.getDetailedCountdownText: minute text on the event day while the moment
-     * is still ahead, hourly "1 day Nh left" text the day before. Returns null when only a date
-     * change (local midnight) can alter the text.
-     */
-    fun detailedCountdownChange(
-        momentMillis: Long,
-        eventDate: java.time.LocalDate,
-        today: java.time.LocalDate,
-        nowMillis: Long
-    ): Long? {
-        val days = ChronoUnit.DAYS.between(today, eventDate)
-        val remaining = momentMillis - nowMillis
-        if (remaining <= 0L) return null
-        return when (days) {
-            0L -> {
-                val totalMinutes = remaining / MINUTE_MILLIS
-                // Text is "In 1m" below one minute and flips to "Today!" at the moment itself.
-                if (totalMinutes == 0L) momentMillis else momentMillis - totalMinutes * MINUTE_MILLIS + 1
-            }
-            1L -> {
-                val hours = remaining / HOUR_MILLIS
-                if (hours in 1L..48L) momentMillis - hours * HOUR_MILLIS + 1 else null
-            }
-            else -> null
-        }
-    }
+    /** Event list widget: min(next local midnight, per shown event moment - 24h and moment). */
+    fun eventsChange(momentsMillis: List<Long>, nowMillis: Long, zoneId: ZoneId): Long =
+        (momentsMillis.flatMap { momentChanges(it, nowMillis) } + nextLocalMidnight(nowMillis, zoneId)).min()
 }

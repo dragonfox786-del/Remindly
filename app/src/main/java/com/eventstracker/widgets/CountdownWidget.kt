@@ -126,7 +126,7 @@ class CountdownWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun DaysBadge(event: Event, display: CountdownDisplay, size: androidx.compose.ui.unit.Dp) {
+    private fun DaysBadge(context: Context, event: Event, display: CountdownDisplay, size: androidx.compose.ui.unit.Dp) {
         val accent = accentFor(event)
         ScallopBadge(tint = accent.scallop, size = size) {
             when (display) {
@@ -135,14 +135,11 @@ class CountdownWidget : GlanceAppWidget() {
                 }
                 is CountdownDisplay.Hours -> {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = CountdownFormat.hoursLabel(display.hours, display.minutes),
-                            style = TextStyle(
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = accent.onScallop
-                            ),
-                            maxLines = 1
+                        CountdownChronometer(
+                            context = context,
+                            momentMillis = display.momentMillis,
+                            color = accent.onScallop,
+                            textSizeSp = if (size >= 56.dp) 11f else 10f
                         )
                         Text(
                             text = "left",
@@ -217,7 +214,7 @@ class CountdownWidget : GlanceAppWidget() {
 
         if (wide) {
             Row(modifier = base, verticalAlignment = Alignment.CenterVertically) {
-                DaysBadge(event, display, 56.dp)
+                DaysBadge(context, event, display, 56.dp)
                 Spacer(modifier = GlanceModifier.width(10.dp))
                 Column(modifier = GlanceModifier.defaultWeight()) {
                     Text(
@@ -244,7 +241,7 @@ class CountdownWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                DaysBadge(event, display, 48.dp)
+                DaysBadge(context, event, display, 48.dp)
                 Text(
                     text = if (display is CountdownDisplay.Today) "Today" else event.displayTitle(),
                     style = TextStyle(
