@@ -8,8 +8,8 @@
     android:targetCellWidth="2"
     android:targetCellHeight="2"
     android:updatePeriodMillis="86400000"
-    android:initialLayout="@layout/widget_event"
-    android:previewLayout="@layout/widget_event"
+    android:initialLayout="@layout/widget_loading"
+    android:previewLayout="@layout/widget_preview_list"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen">
 </appwidget-provider>

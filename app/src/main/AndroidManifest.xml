@@ -82,6 +82,19 @@
                 android:resource="@xml/widget_countdown_info" />
         </receiver>
 
+        <activity
+            android:name=".widgets.CountdownWidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Remindly">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".widgets.CountdownRefreshReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".widgets.WishesWidgetReceiver"
             android:exported="true">

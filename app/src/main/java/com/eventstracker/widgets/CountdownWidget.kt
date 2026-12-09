@@ -2,6 +2,7 @@ package com.eventstracker.widgets
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -11,10 +12,12 @@ import androidx.glance.LocalSize
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
@@ -24,6 +27,8 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
+import androidx.glance.state.GlanceStateDefinition
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
@@ -36,58 +41,105 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-/** 1x1 (resizable to 2x1) countdown to the next upcoming event. */
+/** 1x1 (resizable to 2x1) countdown to a chosen event (or the next upcoming one). */
 class CountdownWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(COMPACT_SIZE, WIDE_SIZE))
 
+    override val stateDefinition: GlanceStateDefinition<*>? = PreferencesGlanceStateDefinition
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val zoneId = ZoneId.systemDefault()
-        val today = LocalDate.now(zoneId)
+        val nowMillis = System.currentTimeMillis()
+        val today = EventDateUtils.instantToLocalDate(nowMillis, zoneId)
         val entryPoint = EntryPointAccessors.fromApplication(
             context.applicationContext,
             EventWidget.WidgetEntryPoint::class.java
         )
         val events = entryPoint.eventRepository().getAllEventsOnce()
-        val next = events
+
+        val selectedId = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)[KEY_EVENT_ID]
+        val chosen = selectedId
+            ?.let { sel -> events.firstOrNull { it.id == sel } }
+            ?.let { it to EventDateUtils.nextOccurrenceDate(it, today, zoneId) }
+            ?.takeIf { !it.second.isBefore(today) }
+
+        val next = chosen ?: events
             .map { it to EventDateUtils.nextOccurrenceDate(it, today, zoneId) }
             .filter { !it.second.isBefore(today) }
             .minWithOrNull(
                 compareBy<Pair<Event, LocalDate>> { it.second }
                     .thenBy { it.first.title.lowercase(Locale.US) }
             )
-        val days = next?.let { ChronoUnit.DAYS.between(today, it.second).toInt() }
+        val momentMillis = next?.let { (event, date) ->
+            val eventTime = EventDateUtils.toLocalDateTime(event.date).toLocalTime()
+            EventDateUtils.occurrenceToInstantMillis(date.atTime(eventTime), zoneId)
+        }
+        val display = next?.let { (_, date) ->
+            CountdownFormat.compute(momentMillis!!, date, today, nowMillis)
+        }
+
+        runCatching {
+            CountdownRefresh.sync(
+                context,
+                GlanceAppWidgetManager(context).getAppWidgetId(id),
+                display is CountdownDisplay.Hours,
+                momentMillis?.minus(HOURS_WINDOW_MILLIS),
+                nowMillis
+            )
+        }
 
         provideContent {
-            CountdownContent(context, next?.first, next?.second, days)
+            CountdownContent(context, next?.first, next?.second, display)
         }
     }
 
     @Composable
-    private fun DaysBadge(event: Event, days: Int, size: androidx.compose.ui.unit.Dp) {
+    private fun DaysBadge(event: Event, display: CountdownDisplay, size: androidx.compose.ui.unit.Dp) {
         val accent = accentFor(event)
         ScallopBadge(tint = accent.scallop, size = size) {
-            if (days == 0) {
-                Text(text = "🎉", style = TextStyle(fontSize = 22.sp, color = accent.onScallop))
-            } else {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = days.toString(),
-                        style = TextStyle(
-                            fontSize = if (days >= 100) 16.sp else 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = accent.onScallop
-                        ),
-                        maxLines = 1
-                    )
-                    Text(
-                        text = if (days == 1) "day" else "days",
-                        style = TextStyle(fontSize = 9.sp, color = accent.onScallop),
-                        maxLines = 1
-                    )
+            when (display) {
+                is CountdownDisplay.Today -> {
+                    Text(text = "🎉", style = TextStyle(fontSize = 22.sp, color = accent.onScallop))
+                }
+                is CountdownDisplay.Hours -> {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = CountdownFormat.hoursLabel(display.hours, display.minutes),
+                            style = TextStyle(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = accent.onScallop
+                            ),
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "left",
+                            style = TextStyle(fontSize = 9.sp, color = accent.onScallop),
+                            maxLines = 1
+                        )
+                    }
+                }
+                is CountdownDisplay.Days -> {
+                    val days = display.days
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = days.toString(),
+                            style = TextStyle(
+                                fontSize = if (days >= 100) 16.sp else 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = accent.onScallop
+                            ),
+                            maxLines = 1
+                        )
+                        Text(
+                            text = if (days == 1) "day" else "days",
+                            style = TextStyle(fontSize = 9.sp, color = accent.onScallop),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -98,7 +150,7 @@ class CountdownWidget : GlanceAppWidget() {
         context: Context,
         event: Event?,
         date: LocalDate?,
-        days: Int?
+        display: CountdownDisplay?
     ) {
         val wide = LocalSize.current.width >= 120.dp
         val click = if (event != null) {
@@ -113,7 +165,7 @@ class CountdownWidget : GlanceAppWidget() {
             .padding(8.dp)
             .clickable(click)
 
-        if (event == null || days == null || date == null) {
+        if (event == null || display == null || date == null) {
             Column(
                 modifier = base,
                 verticalAlignment = Alignment.CenterVertically,
@@ -136,7 +188,7 @@ class CountdownWidget : GlanceAppWidget() {
 
         if (wide) {
             Row(modifier = base, verticalAlignment = Alignment.CenterVertically) {
-                DaysBadge(event, days, 56.dp)
+                DaysBadge(event, display, 56.dp)
                 Spacer(modifier = GlanceModifier.width(10.dp))
                 Column(modifier = GlanceModifier.defaultWeight()) {
                     Text(
@@ -149,7 +201,7 @@ class CountdownWidget : GlanceAppWidget() {
                         maxLines = 1
                     )
                     Text(
-                        text = if (days == 0) "Today" else date.format(
+                        text = if (display is CountdownDisplay.Today) "Today" else date.format(
                             DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
                         ),
                         style = TextStyle(fontSize = 11.sp, color = WidgetColors.subInk),
@@ -163,9 +215,9 @@ class CountdownWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                DaysBadge(event, days, 48.dp)
+                DaysBadge(event, display, 48.dp)
                 Text(
-                    text = if (days == 0) "Today" else event.displayTitle(),
+                    text = if (display is CountdownDisplay.Today) "Today" else event.displayTitle(),
                     style = TextStyle(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
@@ -180,8 +232,12 @@ class CountdownWidget : GlanceAppWidget() {
     }
 
     companion object {
+        private const val HOURS_WINDOW_MILLIS = 24L * 60 * 60 * 1000
         private val COMPACT_SIZE = DpSize(57.dp, 57.dp)
         private val WIDE_SIZE = DpSize(120.dp, 57.dp)
+
+        /** Per-widget chosen event id (absent = automatic next upcoming event). */
+        val KEY_EVENT_ID = longPreferencesKey("countdown_event_id")
     }
 }
 
