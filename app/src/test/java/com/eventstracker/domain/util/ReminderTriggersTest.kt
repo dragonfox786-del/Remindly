@@ -223,4 +223,33 @@ class ReminderTriggersTest {
         assertEquals(false, ReminderLogRules.isMissed(fired, fired, fired + 60_000L))
         assertEquals("reminded 3h ago", ReminderLogRules.agoLabel(fired, fired + 3 * hour))
     }
+
+    @Test
+    fun missedTrigger_picksPastTriggerInsideGrace() {
+        val occ = 100 * day
+        val now = occ - 20 * hour // the 24h-before trigger passed 4h ago
+        val m = ReminderTriggers.missedTrigger(listOf(day), listOf(occ), now)
+        assertEquals(ReminderTriggers.MissedTrigger(occ, occ - day), m)
+    }
+
+    @Test
+    fun missedTrigger_ignoresOldOrNotifiedOrTooLateOccurrence() {
+        val occ = 100 * day
+        // trigger 30h ago: outside the 24h grace
+        assertNull(ReminderTriggers.missedTrigger(listOf(day), listOf(occ), occ - day + 30 * hour))
+        // already notified
+        assertNull(ReminderTriggers.missedTrigger(listOf(day), listOf(occ), occ - 20 * hour, isNotified = { true }))
+        // occurrence 13h in the past
+        assertNull(ReminderTriggers.missedTrigger(listOf(0L), listOf(occ), occ + 13 * hour))
+        // event created after the trigger
+        assertNull(ReminderTriggers.missedTrigger(listOf(day), listOf(occ), occ - 20 * hour, notBeforeMillis = occ - 10 * hour))
+    }
+
+    @Test
+    fun missedTrigger_returnsLatestTriggerOnly() {
+        val occ = 100 * day
+        val now = occ - 1 * hour
+        val m = ReminderTriggers.missedTrigger(listOf(7 * day, day, 3 * hour), listOf(occ), now)
+        assertEquals(occ - 3 * hour, m?.triggerMillis)
+    }
 }
