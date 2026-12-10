@@ -2,9 +2,13 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, design/quiet-luxury-refresh, feature/premium-visual-redesign ]
+    branches: [ main, feature/premium-visual-redesign, chore/sdk-35-upgrade ]
   pull_request:
     branches: [ main ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
