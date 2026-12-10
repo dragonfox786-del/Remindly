@@ -38,7 +38,7 @@ fun BlobCharacter(
     val animationsOn = rememberAnimationsEnabled()
     val transition = rememberInfiniteTransition(label = "blobCharacter")
     val float = transition.animateFloat(
-        initialValue = -1f,
+        initialValue = if (animationsOn) -1f else 0f,
         targetValue = if (animationsOn) 1f else 0f,
         animationSpec = infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "blobFloat"
@@ -47,13 +47,14 @@ fun BlobCharacter(
         initialValue = 1f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            keyframes {
+            if (animationsOn) keyframes {
                 durationMillis = 4200
                 1f at 0
                 1f at 3800
                 0.08f at 3920
                 1f at 4040
-            }
+            } else tween(4200),
+            RepeatMode.Restart
         ),
         label = "blobBlink"
     )

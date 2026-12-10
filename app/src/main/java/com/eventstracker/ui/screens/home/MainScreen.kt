@@ -527,10 +527,10 @@ private fun UpcomingMomentsHero(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .softGlowRing(active = todayHero, color = heroStrong, cornerRadius = 32.dp),
-        shape = RoundedCornerShape(32.dp),
+            .softGlowRing(active = todayHero, color = heroStrong, cornerRadius = 28.dp),
+        shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
-        shadowElevation = 2.dp
+        shadowElevation = 1.dp
     ) {
         Box(
             modifier = Modifier
@@ -1075,6 +1075,7 @@ private fun SmartSuggestionsRow(
     onActionClick: (SmartSuggestion) -> Unit,
     onDismissClick: (SuggestionGroup) -> Unit
 ) {
+    val animationsEnabled = rememberAnimationsEnabled()
     Column(modifier = Modifier.fillMaxWidth()) {
         SectionHeading(title = "Gentle suggestions")
 
@@ -1123,11 +1124,11 @@ private fun SmartSuggestionsRow(
                             // while the incoming one settles to full size.
                             val signed = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
                             val distance = abs(signed).coerceIn(0f, 1f)
-                            val scale = 1f - 0.12f * distance
+                            val scale = if (animationsEnabled) 1f - 0.12f * distance else 1f
                             scaleX = scale
                             scaleY = scale
-                            alpha = 1f - 0.45f * distance
-                            rotationY = (signed.coerceIn(-1f, 1f)) * 18f
+                            alpha = if (animationsEnabled) 1f - 0.45f * distance else 1f
+                            rotationY = if (animationsEnabled) (signed.coerceIn(-1f, 1f)) * 18f else 0f
                             cameraDistance = 14f * density
                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
                                 if (signed > 0f) 1f else 0f, 0.5f
@@ -1203,7 +1204,7 @@ private fun SmartSuggestionsRow(
                     val selected = index == pagerState.currentPage
                     val dotWidth by animateDpAsState(
                         targetValue = if (selected) 18.dp else 6.dp,
-                        animationSpec = spring(dampingRatio = 0.7f, stiffness = 400f),
+                        animationSpec = if (animationsEnabled) spring(dampingRatio = 0.7f, stiffness = 400f) else tween(0),
                         label = "suggestionDot"
                     )
                     Box(

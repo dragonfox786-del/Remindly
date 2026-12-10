@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
@@ -35,6 +36,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -241,14 +244,19 @@ fun CalendarDateIndicator(
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
-    // The selected seal grows in / shrinks out with a spring instead of snapping.
+    val animationsEnabled = rememberAnimationsEnabled()
+    // The selected seal grows in / shrinks out with a spring unless reduced motion is enabled.
     val selection by animateFloatAsState(
         targetValue = if (isSelected) 1f else 0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        animationSpec = if (animationsEnabled) spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ) else tween(0),
         label = "daySelection"
     )
     val baseColor by animateColorAsState(
         targetValue = if (isToday) scheme.primaryContainer else scheme.surfaceVariant.copy(alpha = 0.45f),
+        animationSpec = tween(if (animationsEnabled) RemindlyMotion.Micro else 0),
         label = "dayBase"
     )
     val numberColor by animateColorAsState(
@@ -257,6 +265,7 @@ fun CalendarDateIndicator(
             isToday -> scheme.onPrimaryContainer
             else -> scheme.onSurface
         },
+        animationSpec = tween(if (animationsEnabled) RemindlyMotion.Micro else 0),
         label = "dayNumber"
     )
     val baseShape = if (isToday) BlobShape(lobes = 8, amplitude = 0.04f) else RoundedCornerShape(16.dp)
@@ -264,8 +273,8 @@ fun CalendarDateIndicator(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(46.dp)
-            .pressScale(0.9f),
+            .height(48.dp)
+            .pressScale(0.96f),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -302,11 +311,11 @@ fun CalendarDateIndicator(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(RoundedCornerShape(16.dp))
-                .clickable {
+                .clickable(role = Role.Button) {
                     haptics.tick()
                     onClick()
                 }
-                .semantics { this.contentDescription = contentDescription },
+                .semantics { this.contentDescription = contentDescription; selected = isSelected },
             contentAlignment = Alignment.Center
         ) {
             Column(

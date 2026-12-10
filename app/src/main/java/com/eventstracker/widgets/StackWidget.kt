@@ -99,14 +99,32 @@ class StackWidgetProvider : AppWidgetProvider() {
                     .settingsDataStore().widgetFavoritesOnly.first()
             }.getOrDefault(false)
             val manager = AppWidgetManager.getInstance(appContext)
+            val locked = isWidgetLocked(appContext)
             ids.forEach { id ->
                 val views = build(appContext, id)
-                views.setTextViewText(
-                    R.id.widget_stack_empty,
-                    appContext.getString(
-                        if (favoritesOnly) R.string.widget_stack_empty_favorites else R.string.widget_stack_empty
+                if (locked) {
+                    // Neutral locked state: no cards (the factory returns none), tap opens the app.
+                    views.setTextViewText(R.id.widget_stack_empty, "\uD83D\uDD12 Remindly\nUnlock app to view")
+                    val launch = appContext.packageManager.getLaunchIntentForPackage(appContext.packageName)
+                    if (launch != null) {
+                        views.setOnClickPendingIntent(
+                            R.id.widget_stack_empty,
+                            PendingIntent.getActivity(
+                                appContext,
+                                REQUEST_CODE + 1,
+                                launch,
+                                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                            )
+                        )
+                    }
+                } else {
+                    views.setTextViewText(
+                        R.id.widget_stack_empty,
+                        appContext.getString(
+                            if (favoritesOnly) R.string.widget_stack_empty_favorites else R.string.widget_stack_empty
+                        )
                     )
-                )
+                }
                 manager.updateAppWidget(id, views)
             }
             manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_stack_view)
@@ -150,7 +168,7 @@ private class StackWidgetFactory(
                     val time = EventDateUtils.toLocalDateTime(event.date).toLocalTime()
                     StackCards.Card(event, event.title, date, EventDateUtils.occurrenceToInstantMillis(date.atTime(time), zoneId))
                 }
-            cards = StackCards.order(candidates, today, MAX_CARDS)
+            cards = if (isWidgetLocked(context)) emptyList() else StackCards.order(candidates, today, MAX_CARDS)
             if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 runCatching {
                     val moments = cards.map { it.momentMillis }

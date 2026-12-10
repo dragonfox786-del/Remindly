@@ -71,7 +71,11 @@ class CountdownWidget : GlanceAppWidget() {
             val model by produceState(initial, selectedId, tick) {
                 value = loadModel(context, id, selectedId)
             }
-            CountdownContent(context, model.event, model.date, model.display)
+            if (isWidgetLocked(context)) {
+                LockedWidgetContent(context)
+            } else {
+                CountdownContent(context, model.event, model.date, model.display)
+            }
         }
     }
 

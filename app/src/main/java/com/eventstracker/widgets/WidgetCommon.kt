@@ -14,7 +14,15 @@ import androidx.glance.ImageProvider
 import androidx.glance.action.Action
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.color.ColorProvider as DayNightColorProvider
+import androidx.glance.action.clickable
+import androidx.glance.background
 import androidx.glance.layout.Alignment
+import androidx.glance.layout.Column
+import androidx.glance.layout.padding
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.text.FontWeight
+import dagger.hilt.android.EntryPointAccessors
 import androidx.glance.layout.Box
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.size
@@ -103,4 +111,39 @@ internal fun openEventAction(context: Context, eventId: Long): Action {
         putExtra(MainActivity.EXTRA_OPEN_EVENT_ID, eventId)
     }
     return actionStartActivity(intent)
+}
+
+/** True while the app lock is on: widgets must not reveal event details. Fails open to "not locked" only if DI is unavailable. */
+internal fun isWidgetLocked(context: Context): Boolean = runCatching {
+    EntryPointAccessors.fromApplication(
+        context.applicationContext,
+        EventWidget.WidgetEntryPoint::class.java
+    ).appLockManager().isEnabled
+}.getOrDefault(false)
+
+/** Neutral placeholder shown by every widget while the app lock is on; tapping opens the app (and its lock screen). */
+@Composable
+internal fun LockedWidgetContent(context: Context) {
+    val intent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+    }
+    Column(
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .background(WidgetColors.container)
+            .padding(12.dp)
+            .clickable(actionStartActivity(intent)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(text = "\uD83D\uDD12", style = TextStyle(fontSize = 22.sp, color = WidgetColors.ink))
+        Text(
+            text = "Remindly",
+            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = WidgetColors.ink)
+        )
+        Text(
+            text = "Unlock app to view",
+            style = TextStyle(fontSize = 11.sp, color = WidgetColors.subInk)
+        )
+    }
 }

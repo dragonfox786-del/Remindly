@@ -6,6 +6,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,6 +77,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +90,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.eventstracker.ui.permissions.PermissionHelper
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -122,6 +126,8 @@ import com.eventstracker.ui.components.EditorialEyebrow
 import com.eventstracker.ui.components.BlobShape
 import com.eventstracker.ui.components.rememberHaptics
 import com.eventstracker.ui.components.HeaderIconButton
+import com.eventstracker.ui.components.RemindlyMotion
+import com.eventstracker.ui.components.rememberAnimationsEnabled
 import com.eventstracker.ui.components.rememberCategoryPalette
 import com.eventstracker.ui.theme.EVENT_PRESET_COLORS
 import com.eventstracker.ui.theme.EVENT_PRESET_ICONS
@@ -152,18 +158,19 @@ fun AddEditEventScreen(
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val haptics = rememberHaptics()
+    val animationsEnabled = rememberAnimationsEnabled()
     var deleting by remember { mutableStateOf(false) }
 
     val authorize = rememberSensitiveAction()
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var showDiscardDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
     val requestBack: () -> Unit = {
         if (viewModel.hasUnsavedChanges()) showDiscardDialog = true else onNavigateBack()
     }
     BackHandler(enabled = !uiState.isSaving, onBack = requestBack)
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
-    var showCreateCategoryDialog by remember { mutableStateOf(false) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showTimePicker by rememberSaveable { mutableStateOf(false) }
+    var showCreateCategoryDialog by rememberSaveable { mutableStateOf(false) }
 
     val is24Hour = DateFormat.is24HourFormat(context)
     val dateFormatter = remember { DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.getDefault()) }
@@ -359,12 +366,12 @@ fun AddEditEventScreen(
                     val saveDone = uiState.isSaved && !deleting
                     val morph by animateFloatAsState(
                         targetValue = if (saveDone) 1f else 0f,
-                        animationSpec = tween(durationMillis = 320),
+                        animationSpec = tween(durationMillis = if (animationsEnabled) RemindlyMotion.Standard else 0),
                         label = "saveMorph"
                     )
                     val checkScale by animateFloatAsState(
                         targetValue = if (saveDone) 1f else 0f,
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+                        animationSpec = if (animationsEnabled) spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow) else tween(0),
                         label = "saveCheck"
                     )
                     BoxWithConstraints(
@@ -802,9 +809,13 @@ fun AddEditEventScreen(
                                     null
                                 },
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(48.dp)
                                     .clip(BlobShape(lobes = 8, amplitude = 0.06f))
-                                    .clickable { haptics.tick(); viewModel.updateIcon(emoji) }
+                                    .selectable(
+                                        selected = isSelected,
+                                        role = Role.RadioButton,
+                                        onClick = { haptics.tick(); viewModel.updateIcon(emoji) }
+                                    )
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
@@ -844,7 +855,7 @@ fun AddEditEventScreen(
                             val isSelected = uiState.color.equals(hex, ignoreCase = true)
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(48.dp)
                                     .clip(BlobShape(lobes = 8, amplitude = 0.07f))
                                     .background(swatchColor)
                                     .then(
@@ -859,7 +870,11 @@ fun AddEditEventScreen(
                                         }
                                     )
                                     .semantics { contentDescription = colorName }
-                                    .clickable { haptics.tick(); viewModel.updateColor(hex) },
+                                    .selectable(
+                                        selected = isSelected,
+                                        role = Role.RadioButton,
+                                        onClick = { haptics.tick(); viewModel.updateColor(hex) }
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (isSelected) {
@@ -930,7 +945,11 @@ fun AddEditEventScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { viewModel.toggleFavorite() }
+                        .toggleable(
+                            value = uiState.isFavorite,
+                            role = Role.Switch,
+                            onValueChange = { haptics.tick(); viewModel.toggleFavorite() }
+                        )
                         .padding(vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -978,7 +997,7 @@ fun AddEditEventScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Switch(
                         checked = uiState.isFavorite,
-                        onCheckedChange = { haptics.tick(); viewModel.toggleFavorite() }
+                        onCheckedChange = null
                     )
                 }
 
@@ -1069,7 +1088,7 @@ private fun ReminderPicker(
     onToggleOffset: (Int) -> Unit,
     onNudgeChange: (ReminderType) -> Unit
 ) {
-    var showCustomDialog by remember { mutableStateOf(false) }
+    var showCustomDialog by rememberSaveable { mutableStateOf(false) }
     val nudgeActive = nudge != ReminderType.NONE
     val chipOffsets = remember(selectedOffsets) {
         (REMINDER_PRESET_MINUTES + selectedOffsets.filter { it !in REMINDER_PRESET_MINUTES }.sortedDescending())
@@ -1150,8 +1169,8 @@ private fun CustomReminderDialog(
     onDismiss: () -> Unit,
     onConfirm: (minutes: Int) -> Unit
 ) {
-    var amountText by remember { mutableStateOf("") }
-    var unitMinutes by remember { mutableStateOf(1440) }
+    var amountText by rememberSaveable { mutableStateOf("") }
+    var unitMinutes by rememberSaveable { mutableStateOf(1440) }
     val units = listOf("Hours" to 60, "Days" to 1440, "Weeks" to 10080)
     val amount = amountText.toIntOrNull()
     val totalMinutes = amount?.let { it.toLong() * unitMinutes }
@@ -1207,15 +1226,15 @@ private fun FormSection(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.82f)
         ),
-        shadowElevation = 1.dp
+        shadowElevation = 0.dp
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 17.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1227,11 +1246,11 @@ private fun FormSection(
                 )
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(letterSpacing = (-0.15).sp),
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             content()
         }
     }
@@ -1243,9 +1262,9 @@ private fun CreateCustomCategoryDialog(
     onDismiss: () -> Unit,
     onCreate: (name: String, icon: String, colorHex: String) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var selectedIcon by remember { mutableStateOf(EVENT_PRESET_ICONS.getOrElse(2) { "🎉" }) }
-    var selectedColor by remember { mutableStateOf(EVENT_PRESET_COLORS.first().first) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var selectedIcon by rememberSaveable { mutableStateOf(EVENT_PRESET_ICONS.getOrElse(2) { "🎉" }) }
+    var selectedColor by rememberSaveable { mutableStateOf(EVENT_PRESET_COLORS.first().first) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1289,9 +1308,13 @@ private fun CreateCustomCategoryDialog(
                                 null
                             },
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .clickable { selectedIcon = emoji }
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = { selectedIcon = emoji }
+                                )
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(text = emoji, style = MaterialTheme.typography.titleMedium)
@@ -1314,7 +1337,7 @@ private fun CreateCustomCategoryDialog(
                         val isSelected = selectedColor.equals(hex, ignoreCase = true)
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(swatchColor)
                                 .then(
@@ -1329,7 +1352,11 @@ private fun CreateCustomCategoryDialog(
                                     }
                                 )
                                 .semantics { contentDescription = colorName }
-                                .clickable { selectedColor = hex },
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = { selectedColor = hex }
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             if (isSelected) {

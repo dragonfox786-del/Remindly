@@ -13,6 +13,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,6 +94,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -112,6 +115,8 @@ import com.eventstracker.ui.components.BottomNavigationBar
 import com.eventstracker.ui.components.DockClearance
 import com.eventstracker.ui.components.EditorialEyebrow
 import com.eventstracker.ui.components.PageHeader
+import com.eventstracker.ui.components.RemindlyMotion
+import com.eventstracker.ui.components.rememberAnimationsEnabled
 import com.eventstracker.ui.components.PastelIconTile
 import com.eventstracker.ui.navigation.Screen
 import com.eventstracker.ui.permissions.PermissionHelper
@@ -333,12 +338,13 @@ fun SettingsScreen(
     }
 
     if (uiState.showImportDialog) {
+        var restoreSettings by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { viewModel.dismissImportDialog() },
             title = { Text("Import Backup") },
             text = {
                 Column {
-                    Text("Load a backup JSON file to restore events, categories & settings:")
+                    Text("Load a backup JSON file to restore events and categories:")
                     Spacer(modifier = Modifier.height(16.dp))
                     OutlinedButton(
                         onClick = {
@@ -358,11 +364,28 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Checkbox) { restoreSettings = !restoreSettings },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        androidx.compose.material3.Checkbox(
+                            checked = restoreSettings,
+                            onCheckedChange = null
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Also restore app settings (theme, notifications, name)",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
                 }
             },
             confirmButton = {
                 TextButton(
-                    onClick = { viewModel.importLoadedFile() },
+                    onClick = { viewModel.importLoadedFile(restoreSettings) },
                     enabled = uiState.importFileLoaded
                 ) {
                     Text("Import")
@@ -600,7 +623,7 @@ fun SettingsScreen(
                             Button(
                                 onClick = { viewModel.enableAutoBackupFromPrompt() },
                                 shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.height(42.dp)
+                                modifier = Modifier.height(48.dp)
                             ) {
                                 Text("Turn on")
                             }
@@ -638,6 +661,20 @@ fun SettingsScreen(
                     showChevron = true,
                     blob = true
                 )
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    SettingsItem(
+                        icon = Icons.Default.Palette,
+                        title = "Material You colours",
+                        subtitle = "Use colours from your wallpaper (Android 12+)",
+                        onClick = { viewModel.setDynamicColor(!uiState.dynamicColor) },
+                        trailing = {
+                            Switch(
+                                checked = uiState.dynamicColor,
+                                onCheckedChange = { viewModel.setDynamicColor(it) }
+                            )
+                        }
+                    )
+                }
             }
 
             SettingsSection(title = "Custom Categories") {
@@ -961,9 +998,13 @@ private fun AddCustomCategoryDialog(
                                 null
                             },
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .clickable { selectedIcon = emoji }
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = { selectedIcon = emoji }
+                                )
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(text = emoji, style = MaterialTheme.typography.titleMedium)
@@ -986,7 +1027,7 @@ private fun AddCustomCategoryDialog(
                         val isSelected = selectedColor.equals(hex, ignoreCase = true)
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(swatchColor)
                                 .then(
@@ -1001,7 +1042,11 @@ private fun AddCustomCategoryDialog(
                                     }
                                 )
                                 .semantics { contentDescription = colorName }
-                                .clickable { selectedColor = hex },
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = { selectedColor = hex }
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             if (isSelected) {
@@ -1048,28 +1093,14 @@ fun SettingsSection(
             .padding(horizontal = 20.dp)
             .padding(top = 20.dp)
     ) {
-        Text(
-            text = title.uppercase(),
-            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
-            fontWeight = FontWeight.Bold,
-            color = titleColor,
-            modifier = Modifier.padding(start = 6.dp)
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        // One rounded card per section. Rows are opaque and separated by a 1dp gap over a
-        // divider-coloured backdrop, which renders as thin inner dividers.
+        EditorialEyebrow(text = title, color = titleColor)
+        Spacer(modifier = Modifier.height(10.dp))
+        // Separate rounded surfaces create a calm, scannable settings rhythm.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(cardShape)
-                .background(outline.copy(alpha = if (danger) 0.35f else 0.6f))
-                .border(
-                    width = 1.dp,
-                    color = if (danger) MaterialTheme.colorScheme.error.copy(alpha = 0.55f) else outline.copy(alpha = 0.75f),
-                    shape = cardShape
-                )
-                .padding(1.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp)
+                .clip(RoundedCornerShape(22.dp)),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             content()
         }
@@ -1080,8 +1111,9 @@ fun SettingsSection(
 private fun GroupSurface(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RectangleShape,
-        color = MaterialTheme.colorScheme.surface
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f))
     ) {
         content()
     }
@@ -1106,33 +1138,50 @@ private fun QuickToggleTile(
     val haptics = com.eventstracker.ui.components.rememberHaptics()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val animationsEnabled = rememberAnimationsEnabled()
+    val motionSpec = androidx.compose.animation.core.tween<Color>(
+        durationMillis = if (animationsEnabled) RemindlyMotion.Micro else 0
+    )
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
+        targetValue = if (pressed && animationsEnabled) 0.975f else 1f,
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = if (animationsEnabled) RemindlyMotion.Micro else 0
+        ),
         label = "quickTileScale"
     )
+    val isDarkTile = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val checkedContainer = if (isDarkTile) accent.copy(alpha = 0.22f).compositeOver(MaterialTheme.colorScheme.surface) else accent
+    val checkedContent = if (isDarkTile) MaterialTheme.colorScheme.onSurface else PastelInk
     val container by animateColorAsState(
-        targetValue = if (tile.checked) accent else MaterialTheme.colorScheme.surfaceVariant,
+        targetValue = if (tile.checked) checkedContainer else MaterialTheme.colorScheme.surfaceVariant,
+        animationSpec = motionSpec,
         label = "quickTileContainer"
     )
     val content by animateColorAsState(
-        targetValue = if (tile.checked) PastelInk else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (tile.checked) checkedContent else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = motionSpec,
         label = "quickTileContent"
     )
     val shape = RoundedCornerShape(24.dp)
     Column(
         modifier = modifier
-            .height(120.dp)
+            .height(112.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
+            .border(
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                shape
+            )
             .clip(shape)
             .background(container)
-            .clickable(
+            .toggleable(
+                value = tile.checked,
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 role = Role.Switch,
-                onClick = {
+                onValueChange = {
                     haptics.tick()
                     tile.onToggle()
                 }
@@ -1213,16 +1262,16 @@ fun SettingsItem(
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RectangleShape,
-        color = MaterialTheme.colorScheme.surface
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(blobModifier)
-                .clickable(onClick = onClick)
-                .heightIn(min = 68.dp)
-                .padding(horizontal = 16.dp, vertical = 11.dp),
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {

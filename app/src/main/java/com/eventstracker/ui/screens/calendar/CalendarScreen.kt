@@ -78,6 +78,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.ui.components.DockClearance
+import com.eventstracker.ui.components.RemindlyMotion
+import com.eventstracker.ui.components.rememberAnimationsEnabled
 import com.eventstracker.ui.components.EmptyState
 import com.eventstracker.ui.components.EventCard
 import com.eventstracker.ui.components.RemovableItem
@@ -95,12 +97,14 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Horizontal month change: slides in from the side the user is heading toward. */
-private fun AnimatedContentTransitionScope<YearMonth>.monthSlide(): ContentTransform {
+private fun AnimatedContentTransitionScope<YearMonth>.monthSlide(animationsEnabled: Boolean): ContentTransform {
     val forward = targetState > initialState
-    val enter = slideInHorizontally(tween(320)) { w -> if (forward) w / 3 else -w / 3 } +
-        fadeIn(tween(320))
-    val exit = slideOutHorizontally(tween(320)) { w -> if (forward) -w / 3 else w / 3 } +
-        fadeOut(tween(180))
+    val duration = if (animationsEnabled) RemindlyMotion.Standard else 0
+    val exitDuration = if (animationsEnabled) RemindlyMotion.Micro else 0
+    val enter = slideInHorizontally(tween(duration)) { w -> if (animationsEnabled && forward) w / 4 else if (animationsEnabled) -w / 4 else 0 } +
+        fadeIn(tween(duration))
+    val exit = slideOutHorizontally(tween(duration)) { w -> if (animationsEnabled && forward) -w / 4 else if (animationsEnabled) w / 4 else 0 } +
+        fadeOut(tween(exitDuration))
     return enter togetherWith exit
 }
 
@@ -118,6 +122,7 @@ fun CalendarScreen(
     val agendaFormatter = remember { DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault()) }
     val dayDescriptionFormatter = remember { DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.getDefault()) }
     val today by rememberToday()
+    val animationsEnabled = rememberAnimationsEnabled()
     val authorize = rememberSensitiveAction()
     var eventToDelete by remember { mutableStateOf<Event?>(null) }
     val removal = rememberRemovalState()
@@ -273,7 +278,7 @@ fun CalendarScreen(
                     if (uiState.selectedDate != today || uiState.selectedMonth != YearMonth.from(today)) {
                         FilledTonalButton(
                             onClick = { viewModel.selectDate(today) },
-                            modifier = Modifier.height(42.dp),
+                            modifier = Modifier.height(48.dp),
                             shape = RoundedCornerShape(percent = 50),
                             contentPadding = PaddingValues(horizontal = 16.dp)
                         ) {
@@ -288,12 +293,12 @@ fun CalendarScreen(
             // Polished month surface: custom month navigation, weekday row, rounded-square days.
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(32.dp),
+                shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
-                shadowElevation = 1.dp
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.82f)),
+                shadowElevation = 0.dp
             ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -311,7 +316,7 @@ fun CalendarScreen(
                         ) {
                             AnimatedContent(
                                 targetState = uiState.selectedMonth,
-                                transitionSpec = { monthSlide() },
+                                transitionSpec = { monthSlide(animationsEnabled) },
                                 label = "calendarMonthTitle"
                             ) { month ->
                                 Text(
@@ -360,8 +365,8 @@ fun CalendarScreen(
                         weekdayHeaders.forEach { day ->
                             Text(
                                 text = day.uppercase(),
-                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.55.sp),
+                                fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f),
                                 textAlign = TextAlign.Center,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -374,7 +379,7 @@ fun CalendarScreen(
 
                     AnimatedContent(
                         targetState = uiState.selectedMonth,
-                        transitionSpec = { monthSlide() },
+                        transitionSpec = { monthSlide(animationsEnabled) },
                         label = "calendarMonth"
                     ) { month ->
                         val daysInMonth = month.lengthOfMonth()
@@ -386,7 +391,7 @@ fun CalendarScreen(
                         val calendarDays = (1..daysInMonth).toList()
                         val paddedDays = List(firstDayOffset) { 0 } + calendarDays
                         val rowCount = (paddedDays.size + 6) / 7
-                        val gridHeight = (rowCount * 46 + (rowCount - 1).coerceAtLeast(0) * 4).dp
+                        val gridHeight = (rowCount * 48 + (rowCount - 1).coerceAtLeast(0) * 4).dp
 
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(7),
@@ -402,7 +407,7 @@ fun CalendarScreen(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(46.dp)
+                                            .height(48.dp)
                                     )
                                 } else {
                                     val dayDate = month.atDay(day)
@@ -466,7 +471,7 @@ fun CalendarScreen(
                 }
                 FilledTonalButton(
                     onClick = addForSelectedDate,
-                    modifier = Modifier.height(42.dp),
+                    modifier = Modifier.height(48.dp),
                     shape = RoundedCornerShape(percent = 50),
                     contentPadding = PaddingValues(horizontal = 14.dp)
                 ) {

@@ -71,6 +71,7 @@ import com.eventstracker.ui.components.MetaPill
 import com.eventstracker.ui.components.OrganicBlob
 import com.eventstracker.ui.components.pastelWash
 import com.eventstracker.ui.components.PageHeader
+import com.eventstracker.ui.components.rememberAnimationsEnabled
 import com.eventstracker.ui.components.ScallopBadge
 import com.eventstracker.ui.components.SectionHeading
 import com.eventstracker.ui.components.WishGeneratorDialog
@@ -94,6 +95,7 @@ fun FavoritesScreen(
     viewModel: FavoritesViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val animationsEnabled = rememberAnimationsEnabled()
     val authorize = rememberSensitiveAction()
     var eventToDelete by remember { mutableStateOf<Event?>(null) }
     val removal = rememberRemovalState()
@@ -213,7 +215,7 @@ fun FavoritesScreen(
 
                         items(uiState.suggestions, key = { "suggestion_${it.id}" }) { event ->
                             FavoriteSuggestionRow(
-                                modifier = Modifier.animateItemPlacement(),
+                                modifier = if (animationsEnabled) Modifier.animateItemPlacement() else Modifier,
                                 event = event,
                                 formattedDate = EventDateUtils.nextOccurrenceDate(event, suggestionToday)
                                     .format(suggestionFormatter),
@@ -270,7 +272,7 @@ fun FavoritesScreen(
                     itemsIndexed(uiState.events, key = { _, item -> item.id }) { index, event ->
                         RemovableItem(
                             visible = removal.removingId != event.id,
-                            modifier = Modifier.animateItemPlacement()
+                            modifier = if (animationsEnabled) Modifier.animateItemPlacement() else Modifier
                         ) {
                             EventCard(
                                 modifier = Modifier.staggeredAppear(index),
@@ -303,10 +305,10 @@ private fun FavoriteSuggestionRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.82f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -342,7 +344,7 @@ private fun FavoriteSuggestionRow(
             Surface(
                 onClick = { haptics.confirm(); onFavoriteClick() },
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .semantics { contentDescription = favoriteDescription },
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
@@ -383,9 +385,9 @@ private fun FavoriteSpotlightCard(
     Surface(
         onClick = onEditClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
+        shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
-        shadowElevation = 2.dp
+        shadowElevation = 1.dp
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             OrganicBlob(

@@ -60,8 +60,8 @@ fun EditorialEyebrow(
     ) {
         Box(
             modifier = Modifier
-                .width(26.dp)
-                .height(3.dp)
+                .width(20.dp)
+                .height(2.dp)
                 .clip(RoundedCornerShape(2.dp))
                 .background(color)
         )
@@ -88,15 +88,15 @@ fun InsetCardAccent(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(20.dp)
+            .height(14.dp)
     ) {
         Box(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 14.dp)
-                .size(width = 44.dp, height = 3.dp)
+                .align(Alignment.CenterStart)
+                .padding(start = 20.dp)
+                .size(width = 26.dp, height = 3.dp)
                 .clip(RoundedCornerShape(50))
-                .background(color.copy(alpha = 0.86f))
+                .background(color.copy(alpha = 0.78f))
         )
     }
 }
@@ -113,6 +113,9 @@ fun PageHeader(
     subtitle: String? = null,
     trailing: @Composable (() -> Unit)? = null
 ) {
+    val animationsEnabled = rememberAnimationsEnabled()
+    val subtitleInDuration = if (animationsEnabled) RemindlyMotion.Standard else 0
+    val subtitleOutDuration = if (animationsEnabled) RemindlyMotion.Micro else 0
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
@@ -120,12 +123,12 @@ fun PageHeader(
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             EditorialEyebrow(text = eyebrow)
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.headlineLarge.copy(letterSpacing = (-0.65).sp),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -135,11 +138,11 @@ fun PageHeader(
                 AnimatedContent(
                     targetState = subtitle,
                     transitionSpec = {
-                        (fadeIn(tween(260, delayMillis = 60)) +
-                            slideInVertically(tween(260)) { it / 3 })
+                        (fadeIn(tween(subtitleInDuration, delayMillis = if (animationsEnabled) 40 else 0)) +
+                            slideInVertically(tween(subtitleInDuration)) { if (animationsEnabled) it / 4 else 0 })
                             .togetherWith(
-                                fadeOut(tween(140)) +
-                                    slideOutVertically(tween(140)) { -it / 3 }
+                                fadeOut(tween(subtitleOutDuration)) +
+                                    slideOutVertically(tween(subtitleOutDuration)) { if (animationsEnabled) -it / 4 else 0 }
                             )
                             .using(SizeTransform(clip = false))
                     },
@@ -178,7 +181,7 @@ fun SectionHeading(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(letterSpacing = (-0.2).sp),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -253,7 +256,7 @@ fun HeaderIconButton(
         onClick = { haptics.tick(); onClick() },
         modifier = modifier
             .pressScale()
-            .size(44.dp)
+            .size(48.dp)
             .semantics { this.contentDescription = contentDescription },
         shape = BlobShape(lobes = 8, amplitude = 0.045f),
         color = containerColor,

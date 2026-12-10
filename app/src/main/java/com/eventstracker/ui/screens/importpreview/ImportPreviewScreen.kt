@@ -7,7 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +75,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -179,7 +180,7 @@ fun ImportPreviewScreen(
                     shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                     border = BorderStroke(
                         1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.82f)
                     )
                 ) {
                     Box(
@@ -487,8 +488,8 @@ private fun ImportPreviewContent(
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
             border = BorderStroke(
                 1.dp,
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
@@ -716,8 +717,13 @@ private fun ContactCandidateCard(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (candidate.alreadyImported) 0.65f else 1f)
-            .clickable(enabled = !candidate.alreadyImported, onClick = onToggle),
-        shape = RoundedCornerShape(26.dp),
+            .toggleable(
+                value = isSelected,
+                enabled = !candidate.alreadyImported,
+                role = Role.Checkbox,
+                onValueChange = { onToggle() }
+            ),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(
             width = 1.dp,
@@ -727,7 +733,7 @@ private fun ContactCandidateCard(
                 else -> MaterialTheme.colorScheme.outlineVariant
             }
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 2.dp else 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 1.dp else 0.dp)
     ) {
         Row(
             modifier = Modifier
@@ -737,7 +743,7 @@ private fun ContactCandidateCard(
         ) {
             Checkbox(
                 checked = isSelected,
-                onCheckedChange = { onToggle() },
+                onCheckedChange = null,
                 enabled = !candidate.alreadyImported
             )
 
@@ -835,8 +841,13 @@ private fun CalendarCandidateCard(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (candidate.alreadyImported) 0.65f else 1f)
-            .clickable(enabled = !candidate.alreadyImported, onClick = onToggle),
-        shape = RoundedCornerShape(26.dp),
+            .toggleable(
+                value = isSelected,
+                enabled = !candidate.alreadyImported,
+                role = Role.Checkbox,
+                onValueChange = { onToggle() }
+            ),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(
             width = 1.dp,
@@ -846,7 +857,7 @@ private fun CalendarCandidateCard(
                 else -> MaterialTheme.colorScheme.outlineVariant
             }
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 2.dp else 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 1.dp else 0.dp)
     ) {
         Row(
             modifier = Modifier
@@ -856,7 +867,7 @@ private fun CalendarCandidateCard(
         ) {
             Checkbox(
                 checked = isSelected,
-                onCheckedChange = { onToggle() },
+                onCheckedChange = null,
                 enabled = !candidate.alreadyImported
             )
 

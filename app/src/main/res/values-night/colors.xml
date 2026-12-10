@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="remindly_window_bg">#FF17171D</color>
     <color name="widget_stack_card">#FF2A2740</color>
     <color name="widget_stack_stroke">#33FFFFFF</color>
     <color name="widget_stack_ink">#FFF1EEFF</color>

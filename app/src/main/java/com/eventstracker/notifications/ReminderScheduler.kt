@@ -246,6 +246,48 @@ class ReminderScheduler @Inject constructor(
         events.forEach { event ->
             scheduleReminder(event)
         }
+        postMissedReminders(events)
+    }
+
+    /**
+     * Catch-up for reminders that came due while the phone was off / the app was force-stopped: for each
+     * event, at most one missed trigger (within the 24h grace window, occurrence not >12h past, not yet
+     * delivered) is delivered now through the normal [ReminderReceiver] path.
+     */
+    suspend fun postMissedReminders(events: List<Event>) {
+        if (!settingsDataStore.notificationsEnabled.first()) return
+        val now = System.currentTimeMillis()
+        events.forEach { event ->
+            runCatching {
+                if (stateStore.getSnoozeTrigger(event.id) > 0L) return@runCatching
+                val offsets = ReminderTriggers.catchUpOffsets(event)
+                if (offsets.isEmpty()) return@runCatching
+                val occurrences = listOf(
+                    EventDateUtils.nextOccurrenceMillis(event, now - CATCH_UP_OCCURRENCE_GRACE_MILLIS),
+                    EventDateUtils.nextOccurrenceMillis(event, now)
+                )
+                val missed = ReminderTriggers.missedTrigger(
+                    offsetsMillis = offsets,
+                    occurrences = occurrences,
+                    nowMillis = now,
+                    notBeforeMillis = event.createdAt,
+                    isNotified = { stateStore.isNotified(event.id, it) },
+                    triggerGraceMillis = TWENTY_FOUR_HOURS_MILLIS,
+                    occurrenceGraceMillis = CATCH_UP_OCCURRENCE_GRACE_MILLIS
+                ) ?: return@runCatching
+                // Mark first so a concurrent reschedule can't post the same catch-up twice.
+                stateStore.markNotified(event.id, missed.occurrenceMillis)
+                val intent = Intent(context, ReminderReceiver::class.java).apply {
+                    putExtra(EXTRA_EVENT_ID, event.id)
+                    putExtra(EXTRA_EVENT_TITLE, event.title)
+                    putExtra(EXTRA_EVENT_CATEGORY, event.category.name)
+                    putExtra(EXTRA_EVENT_ICON, event.effectiveIcon())
+                    putExtra(EXTRA_OCCURRENCE_MILLIS, missed.occurrenceMillis)
+                    if (event.reminderType == ReminderType.DEFAULT) putExtra(EXTRA_IS_DEFAULT_24H, true)
+                }
+                context.sendBroadcast(intent)
+            }
+        }
     }
 
     suspend fun cancelAll(events: List<Event>) {
@@ -385,6 +427,7 @@ class ReminderScheduler @Inject constructor(
 
         private const val TWENTY_FOUR_HOURS_MILLIS = 24 * 3_600_000L
         private const val OCCURRENCE_ADVANCE_MILLIS = 60_000L
+        private const val CATCH_UP_OCCURRENCE_GRACE_MILLIS = 12 * 3_600_000L
         private const val CLOCK_DRIFT_GRACE_MILLIS = 60_000L
         private const val MAX_OCCURRENCE_LOOKAHEAD = 3
     }

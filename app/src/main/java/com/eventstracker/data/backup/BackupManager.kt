@@ -98,6 +98,7 @@ class BackupManager @Inject constructor(
         val settingsObject = JSONObject().apply {
             put("userName", settingsDataStore.userName.first())
             put("theme", settingsDataStore.theme.first())
+            put("dynamicColor", settingsDataStore.dynamicColor.first())
             put("notificationsEnabled", settingsDataStore.notificationsEnabled.first())
             put("defaultReminderHours", settingsDataStore.defaultReminderHours.first())
             put("countdownNotificationsEnabled", settingsDataStore.countdownNotificationsEnabled.first())
@@ -170,14 +171,23 @@ class BackupManager @Inject constructor(
 
     suspend fun exportAutoBackup(): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val jsonString = exportEventsToJson()
-            // Keep the rotating automatic copy in app-private internal storage. This is a same-device
-            // safety net; users use Export Backup for a portable JSON file in Downloads.
+            // Keep the automatic copy in app-private internal storage (the previous good copy is kept as
+            // a ".prev" file). This is a same-device safety net; users use Export Backup for a portable
+            // JSON file in Downloads.
             val backupDir = File(context.filesDir, "backups")
             if (!backupDir.exists() && !backupDir.mkdirs()) {
                 throw IllegalStateException("Failed to create private auto-backup directory")
             }
-            val atomicFile = AtomicFile(File(backupDir, AUTO_BACKUP_FILE_NAME))
+            val primaryFile = File(backupDir, AUTO_BACKUP_FILE_NAME)
+            // Never overwrite a good backup with an empty snapshot (e.g. after a wipe or failed migration).
+            if (eventRepository.getAllEventsOnce().isEmpty()) {
+                return@runCatching primaryFile.absolutePath
+            }
+            val jsonString = exportEventsToJson()
+            if (primaryFile.exists()) {
+                primaryFile.copyTo(File(backupDir, "$AUTO_BACKUP_FILE_NAME.prev"), overwrite = true)
+            }
+            val atomicFile = AtomicFile(primaryFile)
             var stream: java.io.FileOutputStream? = null
             try {
                 stream = atomicFile.startWrite()
@@ -195,11 +205,14 @@ class BackupManager @Inject constructor(
         }
     }
 
-    suspend fun importEventsFromJson(jsonString: String): Result<Int> =
-        importEventsFromJsonDetailed(jsonString).map { it.imported }
+    suspend fun importEventsFromJson(jsonString: String, restoreSettings: Boolean = false): Result<Int> =
+        importEventsFromJsonDetailed(jsonString, restoreSettings).map { it.imported }
 
     /** Like [importEventsFromJson] but also reports how many invalid events were skipped. */
-    suspend fun importEventsFromJsonDetailed(jsonString: String): Result<ImportSummary> = withContext(Dispatchers.IO) {
+    suspend fun importEventsFromJsonDetailed(
+        jsonString: String,
+        restoreSettings: Boolean = false
+    ): Result<ImportSummary> = withContext(Dispatchers.IO) {
         runCatching {
             val trimmed = jsonString.trim()
             var rootObject: JSONObject? = null
@@ -266,7 +279,7 @@ class BackupManager @Inject constructor(
 
             var settingsRestored = true
             var warning: String? = null
-            rootObject?.let { root ->
+            rootObject?.takeIf { restoreSettings }?.let { root ->
                 try {
                     restoreSettingsIfPresent(root)
                 } catch (error: Exception) {
@@ -374,6 +387,9 @@ class BackupManager @Inject constructor(
         }
         BackupValidation.normalizeTheme(settingsObj.safeString("theme"))?.let {
             settingsDataStore.setTheme(it)
+        }
+        settingsObj.safeBooleanOrNull("dynamicColor")?.let {
+            settingsDataStore.setDynamicColor(it)
         }
         settingsObj.safeBooleanOrNull("notificationsEnabled")?.let {
             settingsDataStore.setNotificationsEnabled(it)

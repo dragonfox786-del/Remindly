@@ -42,6 +42,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.eventstracker.ui.theme.AnniversaryPurple
 import com.eventstracker.ui.theme.BirthdayOrange
 import com.eventstracker.ui.theme.OtherBlue
+import com.eventstracker.ui.components.rememberAnimationsEnabled
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -58,25 +59,31 @@ fun SplashScreen(
 ) {
     val scale = remember { Animatable(0.8f) }
     val alpha = remember { Animatable(0f) }
+    val animationsEnabled = rememberAnimationsEnabled()
     val currentOnNavigateToMain by rememberUpdatedState(onNavigateToMain)
     val currentOnNavigateToOnboarding by rememberUpdatedState(onNavigateToOnboarding)
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(animationsEnabled) {
         val onboardingCompletedDeferred = async { viewModel.hasCompletedOnboarding.first() }
-        launch {
-            scale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMediumLow
+        if (animationsEnabled) {
+            launch {
+                scale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
                 )
-            )
-        }
-        launch {
-            alpha.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
-            )
+            }
+            launch {
+                alpha.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+                )
+            }
+        } else {
+            scale.snapTo(1f)
+            alpha.snapTo(1f)
         }
         delay(700L)
         if (onboardingCompletedDeferred.await()) {

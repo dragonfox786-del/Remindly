@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -85,6 +86,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.eventstracker.ui.permissions.PermissionHelper
+import com.eventstracker.ui.components.rememberAnimationsEnabled
 import com.eventstracker.ui.theme.AnniversaryPurple
 import com.eventstracker.ui.theme.BirthdayOrange
 import com.eventstracker.ui.theme.OtherBlue
@@ -106,6 +108,7 @@ fun OnboardingScreen(
     val coroutineScope = rememberCoroutineScope()
     val currentOnComplete by rememberUpdatedState(onComplete)
     val pagerState = rememberPagerState(pageCount = { 3 })
+    val animationsEnabled = rememberAnimationsEnabled()
 
     var notificationDeniedOnce by rememberSaveable { mutableStateOf(false) }
     var contactsDeniedOnce by rememberSaveable { mutableStateOf(false) }
@@ -324,6 +327,7 @@ fun OnboardingScreen(
             PagerIndicatorDots(
                 pageCount = 3,
                 currentPage = pagerState.currentPage,
+                animationsEnabled = animationsEnabled,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )
 
@@ -338,7 +342,9 @@ fun OnboardingScreen(
                     OutlinedButton(
                         onClick = {
                             coroutineScope.launch {
-                                pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                                val targetPage = pagerState.currentPage - 1
+                                if (animationsEnabled) pagerState.animateScrollToPage(targetPage)
+                                else pagerState.scrollToPage(targetPage)
                             }
                         },
                         shape = RoundedCornerShape(16.dp),
@@ -354,7 +360,9 @@ fun OnboardingScreen(
                     Button(
                         onClick = {
                             coroutineScope.launch {
-                                pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                                val targetPage = pagerState.currentPage + 1
+                                if (animationsEnabled) pagerState.animateScrollToPage(targetPage)
+                                else pagerState.scrollToPage(targetPage)
                             }
                         },
                         shape = RoundedCornerShape(16.dp),
@@ -404,8 +412,8 @@ private fun WelcomePersonalizationStep(
         Spacer(modifier = Modifier.height(12.dp))
 
         Surface(
-            modifier = Modifier.size(84.dp),
-            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.size(80.dp),
+            shape = RoundedCornerShape(26.dp),
             color = BirthdayOrange.copy(alpha = 0.16f)
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -431,7 +439,7 @@ private fun WelcomePersonalizationStep(
             textAlign = TextAlign.Center
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
         OutlinedTextField(
             value = userName,
@@ -872,6 +880,7 @@ private fun QuickImportCard(
 private fun PagerIndicatorDots(
     pageCount: Int,
     currentPage: Int,
+    animationsEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -883,6 +892,7 @@ private fun PagerIndicatorDots(
             val isActive = index == currentPage
             val width by animateDpAsState(
                 targetValue = if (isActive) 24.dp else 8.dp,
+                animationSpec = tween(if (animationsEnabled) 180 else 0),
                 label = "onboardingDotWidth"
             )
             val color by animateColorAsState(
@@ -891,6 +901,7 @@ private fun PagerIndicatorDots(
                 } else {
                     MaterialTheme.colorScheme.outlineVariant
                 },
+                animationSpec = tween(if (animationsEnabled) 180 else 0),
                 label = "onboardingDotColor"
             )
             Box(

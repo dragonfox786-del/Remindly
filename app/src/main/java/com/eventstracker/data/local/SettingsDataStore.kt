@@ -20,6 +20,7 @@ class SettingsDataStore @Inject constructor(
 
     companion object {
         val THEME = stringPreferencesKey("theme")
+        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val DEFAULT_REMINDER_HOURS = intPreferencesKey("default_reminder_hours")
         val USER_NAME = stringPreferencesKey("user_name")
@@ -36,6 +37,7 @@ class SettingsDataStore @Inject constructor(
     }
 
     val theme: Flow<String> = dataStore.data.map { it[THEME] ?: "System" }
+    val dynamicColor: Flow<Boolean> = dataStore.data.map { it[DYNAMIC_COLOR] ?: false }
     val notificationsEnabled: Flow<Boolean> = dataStore.data.map { it[NOTIFICATIONS_ENABLED] ?: true }
     val defaultReminderHours: Flow<Int> = dataStore.data.map { it[DEFAULT_REMINDER_HOURS] ?: 24 }
     val userName: Flow<String> = dataStore.data.map { it[USER_NAME] ?: "" }
@@ -53,6 +55,7 @@ class SettingsDataStore @Inject constructor(
     val autoBackupPromptDismissed: Flow<Boolean> = dataStore.data.map { it[AUTO_BACKUP_PROMPT_DISMISSED] ?: false }
 
     suspend fun setTheme(theme: String) { dataStore.edit { it[THEME] = theme } }
+    suspend fun setDynamicColor(enabled: Boolean) { dataStore.edit { it[DYNAMIC_COLOR] = enabled } }
     suspend fun setNotificationsEnabled(enabled: Boolean) { dataStore.edit { it[NOTIFICATIONS_ENABLED] = enabled } }
     suspend fun setDefaultReminderHours(hours: Int) { dataStore.edit { it[DEFAULT_REMINDER_HOURS] = hours } }
     suspend fun setUserName(name: String) { dataStore.edit { it[USER_NAME] = name } }

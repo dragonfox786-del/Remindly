@@ -25,6 +25,7 @@ import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.domain.util.TitleMatcher
+import com.eventstracker.security.AppLockManager
 import com.eventstracker.ui.permissions.PermissionHelper
 import com.eventstracker.ui.theme.categoryColor as resolveCategoryColor
 import com.eventstracker.widgets.EventWidget
@@ -56,6 +57,9 @@ class ReminderReceiver : BroadcastReceiver() {
 
     @Inject
     lateinit var reminderLogRepository: ReminderLogRepository
+
+    @Inject
+    lateinit var appLockManager: AppLockManager
 
     override fun onReceive(context: Context, intent: Intent) {
         val eventId = intent.getLongExtra(ReminderScheduler.EXTRA_EVENT_ID, -1L)
@@ -219,7 +223,7 @@ class ReminderReceiver : BroadcastReceiver() {
             }
         }
 
-        val notification = NotificationCompat.Builder(context, RemindlyApp.REMINDER_CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, RemindlyApp.REMINDER_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("$icon ${if (isBirthday) TitleMatcher.birthdayLabel(title) else title}")
             .setContentText(contentText)
@@ -233,7 +237,18 @@ class ReminderReceiver : BroadcastReceiver() {
             .addAction(R.drawable.ic_notification, "Snooze", snoozePendingIntent)
             .addAction(R.drawable.ic_notification, "Dismiss", dismissPendingIntent)
             .setAutoCancel(true)
-            .build()
+        if (appLockManager.isEnabled) {
+            // Hide event details on the lock screen while the app lock is on.
+            val publicVersion = NotificationCompat.Builder(context, RemindlyApp.REMINDER_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Remindly")
+                .setContentText("You have an upcoming reminder")
+                .build()
+            builder
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicVersion)
+        }
+        val notification = builder.build()
 
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -304,13 +319,13 @@ class RescheduleRemindersWorker @AssistedInject constructor(
     companion object {
         private const val WORK_NAME = "reschedule_reminders"
 
-        fun enqueue(context: Context) {
+        fun enqueue(context: Context, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
             val workRequest = OneTimeWorkRequestBuilder<RescheduleRemindersWorker>()
                 .setInputData(workDataOf())
                 .build()
 
             WorkManager.getInstance(context)
-                .enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.KEEP, workRequest)
+                .enqueueUniqueWork(WORK_NAME, policy, workRequest)
         }
     }
 }
@@ -324,7 +339,19 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_DATE_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> {
-                RescheduleRemindersWorker.enqueue(context)
+                // REPLACE so the broadcast isn't dropped while an older run is still queued.
+                RescheduleRemindersWorker.enqueue(context, ExistingWorkPolicy.REPLACE)
+                // Re-arm the midnight refresh chain so its delay uses the new clock/zone
+                // (single chain: cancel the alternate slot first). Skipped on DATE_CHANGED,
+                // which fires at midnight while the chain itself is running.
+                if (intent.action != Intent.ACTION_DATE_CHANGED) {
+                    WorkManager.getInstance(context).cancelUniqueWork(RemindlyWorkers.MIDNIGHT_WORK_B)
+                    RemindlyWorkers.enqueueMidnightRefresh(
+                        context,
+                        RemindlyWorkers.MIDNIGHT_WORK_A,
+                        ExistingWorkPolicy.REPLACE
+                    )
+                }
                 // Re-arm the widget alarm (lost on reboot) and redraw after time/zone changes.
                 val pending = goAsync()
                 val appContext = context.applicationContext
