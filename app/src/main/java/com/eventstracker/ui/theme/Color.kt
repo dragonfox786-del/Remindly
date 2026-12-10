@@ -1,6 +1,9 @@
 package com.eventstracker.ui.theme
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 
@@ -41,11 +44,18 @@ val BirthdayPink = Color(0xFFDB5B84)
 val AnniversaryPurple = IndigoStrong
 val OtherBlue = SkyStrong
 val OtherGreen = LimeStrong
-val FavoriteGold = Color(0xFF9A6B07)
+private val FavoriteGoldLight = Color(0xFF9A6B07)
+/** Lighter gold for dark surfaces (about 7.6:1 on SurfaceDark; the light gold was ~3.5:1). */
+private val FavoriteGoldDark = Color(0xFFE0A93B)
+
+/** Theme-aware favourite gold: deep gold on light surfaces, lighter gold on dark ones. */
+val FavoriteGold: Color
+    @Composable get() =
+        if (MaterialTheme.colorScheme.background.luminance() < 0.5f) FavoriteGoldDark else FavoriteGoldLight
 
 // Light scheme: neutral near-white background/surfaces, indigo primary,
 // pastel containers carrying their deep-ink on-colors.
-val PrimaryLight = PastelIndigo
+val PrimaryLight = IndigoStrong // white on it is 5.5:1 (PastelIndigo was 4.1:1)
 val OnPrimaryLight = Color(0xFFFFFFFF)
 val PrimaryContainerLight = PastelLavender
 val OnPrimaryContainerLight = Color(0xFF2E2F6B)

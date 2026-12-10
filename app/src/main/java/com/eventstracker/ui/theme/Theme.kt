@@ -91,17 +91,14 @@ fun RemindlyTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val resolvedTheme = if (themeMode != null) {
-        themeMode
-    } else {
-        val settingsDataStore = remember(context.applicationContext) {
-            SettingsDataStore(context.applicationContext)
-        }
-        val collectedTheme by settingsDataStore.theme.collectAsState(initial = "System")
-        collectedTheme
+    val settingsDataStore = remember(context.applicationContext) {
+        SettingsDataStore(context.applicationContext)
     }
+    val collectedTheme by settingsDataStore.theme.collectAsState(initial = "System")
+    val collectedDynamic by settingsDataStore.dynamicColor.collectAsState(initial = false)
+    val resolvedTheme = themeMode ?: collectedTheme
 
-    val useDynamicColor = dynamicColor ?: false
+    val useDynamicColor = dynamicColor ?: collectedDynamic
 
     val darkTheme = when (resolvedTheme) {
         "Dark" -> true

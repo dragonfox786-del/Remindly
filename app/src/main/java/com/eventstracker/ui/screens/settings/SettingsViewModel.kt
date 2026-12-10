@@ -34,6 +34,7 @@ data class SettingsUiState(
     val defaultReminderHours: Int = 24,
     val notificationsEnabled: Boolean = true,
     val theme: String = "System",
+    val dynamicColor: Boolean = false,
     val isLoading: Boolean = true,
     val contactsPermissionGranted: Boolean = false,
     val notificationPermissionGranted: Boolean = false,
@@ -70,6 +71,7 @@ class SettingsViewModel @Inject constructor(
     private data class DisplayPrefs(
         val userName: String,
         val theme: String,
+        val dynamicColor: Boolean,
         val widgetShowFavoritesFirst: Boolean,
         val calendarMondayFirst: Boolean,
         val widgetFavoritesOnly: Boolean
@@ -115,11 +117,15 @@ class SettingsViewModel @Inject constructor(
         settingsDataStore.theme,
         settingsDataStore.widgetShowFavoritesFirst,
         settingsDataStore.calendarMondayFirst,
-        settingsDataStore.widgetFavoritesOnly
-    ) { userName, theme, widgetShowFavoritesFirst, calendarMondayFirst, widgetFavoritesOnly ->
+        combine(settingsDataStore.widgetFavoritesOnly, settingsDataStore.dynamicColor) { favoritesOnly, dynamic ->
+            favoritesOnly to dynamic
+        }
+    ) { userName, theme, widgetShowFavoritesFirst, calendarMondayFirst, widgetAndDynamic ->
+        val (widgetFavoritesOnly, dynamicColor) = widgetAndDynamic
         DisplayPrefs(
             userName = userName,
             theme = theme,
+            dynamicColor = dynamicColor,
             widgetShowFavoritesFirst = widgetShowFavoritesFirst,
             calendarMondayFirst = calendarMondayFirst,
             widgetFavoritesOnly = widgetFavoritesOnly
@@ -153,6 +159,7 @@ class SettingsViewModel @Inject constructor(
             defaultReminderHours = notificationPrefs.third,
             notificationsEnabled = notificationPrefs.first,
             theme = displayPrefs.theme,
+            dynamicColor = displayPrefs.dynamicColor,
             isLoading = false,
             contactsPermissionGranted = transient.contactsPermissionGranted,
             notificationPermissionGranted = transient.notificationPermissionGranted,
@@ -233,6 +240,12 @@ class SettingsViewModel @Inject constructor(
     fun updateTheme(theme: String) {
         viewModelScope.launch {
             settingsDataStore.setTheme(theme)
+        }
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsDataStore.setDynamicColor(enabled)
         }
     }
 
@@ -366,11 +379,11 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun importLoadedFile() {
+    fun importLoadedFile(restoreSettings: Boolean = false) {
         val json = pendingImportJson?.takeIf { it.isNotBlank() } ?: return
         dismissImportDialog()
         viewModelScope.launch {
-            val result = backupManager.importEventsFromJsonDetailed(json)
+            val result = backupManager.importEventsFromJsonDetailed(json, restoreSettings)
             result.fold(
                 onSuccess = { summary ->
                     countdownNotificationManager.refreshCountdowns()

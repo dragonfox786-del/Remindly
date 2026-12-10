@@ -94,6 +94,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -337,12 +338,13 @@ fun SettingsScreen(
     }
 
     if (uiState.showImportDialog) {
+        var restoreSettings by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { viewModel.dismissImportDialog() },
             title = { Text("Import Backup") },
             text = {
                 Column {
-                    Text("Load a backup JSON file to restore events, categories & settings:")
+                    Text("Load a backup JSON file to restore events and categories:")
                     Spacer(modifier = Modifier.height(16.dp))
                     OutlinedButton(
                         onClick = {
@@ -362,11 +364,28 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Checkbox) { restoreSettings = !restoreSettings },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        androidx.compose.material3.Checkbox(
+                            checked = restoreSettings,
+                            onCheckedChange = null
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Also restore app settings (theme, notifications, name)",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
                 }
             },
             confirmButton = {
                 TextButton(
-                    onClick = { viewModel.importLoadedFile() },
+                    onClick = { viewModel.importLoadedFile(restoreSettings) },
                     enabled = uiState.importFileLoaded
                 ) {
                     Text("Import")
@@ -642,6 +661,20 @@ fun SettingsScreen(
                     showChevron = true,
                     blob = true
                 )
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    SettingsItem(
+                        icon = Icons.Default.Palette,
+                        title = "Material You colours",
+                        subtitle = "Use colours from your wallpaper (Android 12+)",
+                        onClick = { viewModel.setDynamicColor(!uiState.dynamicColor) },
+                        trailing = {
+                            Switch(
+                                checked = uiState.dynamicColor,
+                                onCheckedChange = { viewModel.setDynamicColor(it) }
+                            )
+                        }
+                    )
+                }
             }
 
             SettingsSection(title = "Custom Categories") {
@@ -1116,13 +1149,16 @@ private fun QuickToggleTile(
         ),
         label = "quickTileScale"
     )
+    val isDarkTile = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val checkedContainer = if (isDarkTile) accent.copy(alpha = 0.22f).compositeOver(MaterialTheme.colorScheme.surface) else accent
+    val checkedContent = if (isDarkTile) MaterialTheme.colorScheme.onSurface else PastelInk
     val container by animateColorAsState(
-        targetValue = if (tile.checked) accent else MaterialTheme.colorScheme.surfaceVariant,
+        targetValue = if (tile.checked) checkedContainer else MaterialTheme.colorScheme.surfaceVariant,
         animationSpec = motionSpec,
         label = "quickTileContainer"
     )
     val content by animateColorAsState(
-        targetValue = if (tile.checked) PastelInk else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (tile.checked) checkedContent else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = motionSpec,
         label = "quickTileContent"
     )

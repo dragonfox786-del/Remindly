@@ -98,6 +98,7 @@ class BackupManager @Inject constructor(
         val settingsObject = JSONObject().apply {
             put("userName", settingsDataStore.userName.first())
             put("theme", settingsDataStore.theme.first())
+            put("dynamicColor", settingsDataStore.dynamicColor.first())
             put("notificationsEnabled", settingsDataStore.notificationsEnabled.first())
             put("defaultReminderHours", settingsDataStore.defaultReminderHours.first())
             put("countdownNotificationsEnabled", settingsDataStore.countdownNotificationsEnabled.first())
@@ -204,11 +205,14 @@ class BackupManager @Inject constructor(
         }
     }
 
-    suspend fun importEventsFromJson(jsonString: String): Result<Int> =
-        importEventsFromJsonDetailed(jsonString).map { it.imported }
+    suspend fun importEventsFromJson(jsonString: String, restoreSettings: Boolean = false): Result<Int> =
+        importEventsFromJsonDetailed(jsonString, restoreSettings).map { it.imported }
 
     /** Like [importEventsFromJson] but also reports how many invalid events were skipped. */
-    suspend fun importEventsFromJsonDetailed(jsonString: String): Result<ImportSummary> = withContext(Dispatchers.IO) {
+    suspend fun importEventsFromJsonDetailed(
+        jsonString: String,
+        restoreSettings: Boolean = false
+    ): Result<ImportSummary> = withContext(Dispatchers.IO) {
         runCatching {
             val trimmed = jsonString.trim()
             var rootObject: JSONObject? = null
@@ -275,7 +279,7 @@ class BackupManager @Inject constructor(
 
             var settingsRestored = true
             var warning: String? = null
-            rootObject?.let { root ->
+            rootObject?.takeIf { restoreSettings }?.let { root ->
                 try {
                     restoreSettingsIfPresent(root)
                 } catch (error: Exception) {
@@ -383,6 +387,9 @@ class BackupManager @Inject constructor(
         }
         BackupValidation.normalizeTheme(settingsObj.safeString("theme"))?.let {
             settingsDataStore.setTheme(it)
+        }
+        settingsObj.safeBooleanOrNull("dynamicColor")?.let {
+            settingsDataStore.setDynamicColor(it)
         }
         settingsObj.safeBooleanOrNull("notificationsEnabled")?.let {
             settingsDataStore.setNotificationsEnabled(it)
