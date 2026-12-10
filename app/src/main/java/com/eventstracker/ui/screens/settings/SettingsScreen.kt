@@ -91,6 +91,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
@@ -520,6 +522,12 @@ fun SettingsScreen(
                     }
                 ),
                 QuickToggle(
+                    icon = Icons.Default.Widgets,
+                    title = "Widgets: Favorites Only",
+                    checked = uiState.widgetFavoritesOnly,
+                    onToggle = { viewModel.toggleWidgetFavoritesOnly(!uiState.widgetFavoritesOnly) }
+                ),
+                QuickToggle(
                     icon = Icons.Default.Sync,
                     title = "On-device Auto Backup",
                     checked = uiState.autoBackupEnabled,
@@ -880,7 +888,7 @@ fun SettingsScreen(
                 onMessage = { message -> coroutineScope.launch { snackbarHostState.showSnackbar(message) } }
             )
 
-            SettingsSection(title = "Danger zone", titleColor = MaterialTheme.colorScheme.error) {
+            SettingsSection(title = "Danger zone", titleColor = MaterialTheme.colorScheme.error, danger = true) {
                 SettingsItem(
                     icon = Icons.Default.Delete,
                     title = "Clear All Events",
@@ -1041,8 +1049,11 @@ private fun AddCustomCategoryDialog(
 fun SettingsSection(
     title: String,
     titleColor: Color = MaterialTheme.colorScheme.primary,
+    danger: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val outline = MaterialTheme.colorScheme.outlineVariant
+    val cardShape = RoundedCornerShape(24.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()

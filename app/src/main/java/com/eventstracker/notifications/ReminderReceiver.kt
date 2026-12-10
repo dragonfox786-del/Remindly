@@ -20,6 +20,7 @@ import com.eventstracker.R
 import com.eventstracker.RemindlyApp
 import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.data.repository.EventRepository
+import com.eventstracker.data.repository.ReminderLogRepository
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.util.EventDateUtils
@@ -27,6 +28,7 @@ import com.eventstracker.domain.util.TitleMatcher
 import com.eventstracker.ui.permissions.PermissionHelper
 import com.eventstracker.ui.theme.categoryColor as resolveCategoryColor
 import com.eventstracker.widgets.EventWidget
+import com.eventstracker.widgets.WidgetRefresh
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.AndroidEntryPoint
@@ -51,6 +53,9 @@ class ReminderReceiver : BroadcastReceiver() {
 
     @Inject
     lateinit var stateStore: ReminderStateStore
+
+    @Inject
+    lateinit var reminderLogRepository: ReminderLogRepository
 
     override fun onReceive(context: Context, intent: Intent) {
         val eventId = intent.getLongExtra(ReminderScheduler.EXTRA_EVENT_ID, -1L)
@@ -87,7 +92,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 if (settingsDataStore.notificationsEnabled.first() &&
                     PermissionHelper.hasNotificationPermission(context)
                 ) {
-                    showNotification(
+                    val shownOccurrence = showNotification(
                         context = context,
                         eventId = eventId,
                         icon = icon,
@@ -97,6 +102,11 @@ class ReminderReceiver : BroadcastReceiver() {
                         occurrenceMillis = occurrenceMillis,
                         isBirthday = category == EventCategory.BIRTHDAY
                     )
+                    // Track delivery for the missed-reminders inbox (a re-fired snooze becomes PENDING again).
+                    if (event != null) {
+                        runCatching { reminderLogRepository.recordFired(eventId, shownOccurrence) }
+                            .onFailure { android.util.Log.w("RemindlyLog", "recordFired failed", it) }
+                    }
                 }
 
                 if (event != null && !isSnooze) {
@@ -121,7 +131,7 @@ class ReminderReceiver : BroadcastReceiver() {
         event: Event?,
         occurrenceMillis: Long,
         isBirthday: Boolean
-    ) {
+    ): Long {
         val notificationId = eventId.toInt()
         val nowMillis = System.currentTimeMillis()
         val resolvedOccurrenceMillis = when {
@@ -154,17 +164,29 @@ class ReminderReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val snoozeIntent = Intent(context, NotificationActionReceiver::class.java).apply {
-            action = NotificationActionReceiver.ACTION_SNOOZE
-            data = NotificationIntents.uri(eventId, NotificationIntents.KIND_REMINDER, NotificationIntents.ACTION_SNOOZE)
-            putExtra(NotificationActionReceiver.EXTRA_EVENT_ID, eventId)
-            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
-            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_TAG, ReminderScheduler.NOTIFICATION_TAG_REMINDER)
+        val snoozeIntent = Intent(context, SnoozeActivity::class.java).apply {
+            data = NotificationIntents.uri(eventId, NotificationIntents.KIND_REMINDER, NotificationIntents.ACTION_SNOOZE_PICK)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(SnoozeActivity.EXTRA_EVENT_ID, eventId)
+            putExtra(SnoozeActivity.EXTRA_OCCURRENCE_MILLIS, resolvedOccurrenceMillis)
         }
-        val snoozePendingIntent = PendingIntent.getBroadcast(
+        val snoozePendingIntent = PendingIntent.getActivity(
             context,
             (eventId.hashCode() * 31) + REQUEST_OFFSET_SNOOZE,
             snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val swipeIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_SWIPE
+            data = NotificationIntents.uri(eventId, NotificationIntents.KIND_REMINDER, NotificationIntents.ACTION_SWIPE)
+            putExtra(NotificationActionReceiver.EXTRA_EVENT_ID, eventId)
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_TAG, ReminderScheduler.NOTIFICATION_TAG_REMINDER)
+        }
+        val swipePendingIntent = PendingIntent.getBroadcast(
+            context,
+            (eventId.hashCode() * 31) + REQUEST_OFFSET_SWIPE,
+            swipeIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -206,8 +228,9 @@ class ReminderReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(contentPendingIntent)
+            .setDeleteIntent(swipePendingIntent)
             .addAction(R.drawable.ic_notification, "Send Wishes", wishesPendingIntent)
-            .addAction(R.drawable.ic_notification, "Snooze 1h", snoozePendingIntent)
+            .addAction(R.drawable.ic_notification, "Snooze", snoozePendingIntent)
             .addAction(R.drawable.ic_notification, "Dismiss", dismissPendingIntent)
             .setAutoCancel(true)
             .build()
@@ -215,6 +238,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.notify(ReminderScheduler.NOTIFICATION_TAG_REMINDER, notificationId, notification)
+        return resolvedOccurrenceMillis
     }
 
     private fun formatReminderContentText(
@@ -252,6 +276,7 @@ class ReminderReceiver : BroadcastReceiver() {
         private const val REQUEST_OFFSET_WISHES = 101
         private const val REQUEST_OFFSET_SNOOZE = 102
         private const val REQUEST_OFFSET_DISMISS = 103
+        private const val REQUEST_OFFSET_SWIPE = 104
     }
 }
 
@@ -300,6 +325,17 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_TIMEZONE_CHANGED,
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> {
                 RescheduleRemindersWorker.enqueue(context)
+                // Re-arm the widget alarm (lost on reboot) and redraw after time/zone changes.
+                val pending = goAsync()
+                val appContext = context.applicationContext
+                CoroutineScope(Dispatchers.Default).launch {
+                    try {
+                        WidgetRefresh.refreshAllWidgets(appContext)
+                    } catch (_: Exception) {
+                    } finally {
+                        pending.finish()
+                    }
+                }
             }
         }
     }

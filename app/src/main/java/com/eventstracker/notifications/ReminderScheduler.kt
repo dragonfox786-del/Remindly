@@ -8,12 +8,17 @@ import android.content.Intent
 import android.os.Build
 import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.data.repository.EventRepository
+import com.eventstracker.data.repository.ReminderLogRepository
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.ReminderType
 import com.eventstracker.domain.util.EventDateUtils
 import com.eventstracker.domain.util.ReminderTriggers
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,7 +27,8 @@ class ReminderScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settingsDataStore: SettingsDataStore,
     private val eventRepository: EventRepository,
-    private val stateStore: ReminderStateStore
+    private val stateStore: ReminderStateStore,
+    private val reminderLogRepository: ReminderLogRepository
 ) {
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -83,6 +89,13 @@ class ReminderScheduler @Inject constructor(
             ReminderType.ONE_WEEK_BEFORE,
             ReminderType.WEEK_AND_DAY_BEFORE -> {
                 scheduleOffsetReminder(event, now, effectiveNow)
+                return
+            }
+            ReminderType.CUSTOM -> {
+                // CUSTOM with no offsets behaves like NONE.
+                if (event.effectiveOffsetsMillis().isNotEmpty()) {
+                    scheduleOffsetReminder(event, now, effectiveNow)
+                }
                 return
             }
             else -> Unit
@@ -151,7 +164,7 @@ class ReminderScheduler @Inject constructor(
     private fun scheduleOffsetReminder(event: Event, now: Long, effectiveNow: Long) {
         var occurrenceMillis = EventDateUtils.nextOccurrenceMillis(event, effectiveNow)
         repeat(MAX_OCCURRENCE_LOOKAHEAD) {
-            val trigger = ReminderTriggers.nextOffsetTrigger(event.reminderType, occurrenceMillis, now)
+            val trigger = ReminderTriggers.nextOffsetTrigger(event.effectiveOffsetsMillis(), occurrenceMillis, now)
             if (trigger != null) {
                 scheduleAlarmForEvent(
                     event = event,
@@ -171,13 +184,25 @@ class ReminderScheduler @Inject constructor(
     }
 
     fun scheduleSnooze(event: Event, delayMillis: Long = 3_600_000L) {
-        val triggerTime = System.currentTimeMillis() + delayMillis.coerceAtLeast(60_000L)
-        stateStore.setSnoozeTrigger(event.id, triggerTime)
-        scheduleSnoozeAlarm(event, triggerTime)
+        scheduleSnoozeAt(event, System.currentTimeMillis() + delayMillis.coerceAtLeast(60_000L))
     }
 
-    private fun scheduleSnoozeAlarm(event: Event, triggerTime: Long) {
-        val occurrenceMillis = EventDateUtils.nextOccurrenceMillis(event, System.currentTimeMillis())
+    /**
+     * Arms the snooze alarm at an absolute [triggerMillis] (at least a minute from now).
+     * [occurrenceMillis] (when known) is carried to the re-fired reminder so it stays tied to the same occurrence.
+     */
+    fun scheduleSnoozeAt(event: Event, triggerMillis: Long, occurrenceMillis: Long = -1L) {
+        val triggerTime = maxOf(triggerMillis, System.currentTimeMillis() + 60_000L)
+        stateStore.setSnoozeTrigger(event.id, triggerTime)
+        scheduleSnoozeAlarm(event, triggerTime, occurrenceMillis)
+    }
+
+    private fun scheduleSnoozeAlarm(event: Event, triggerTime: Long, knownOccurrenceMillis: Long = -1L) {
+        val occurrenceMillis = if (knownOccurrenceMillis > 0L) {
+            knownOccurrenceMillis
+        } else {
+            EventDateUtils.nextOccurrenceMillis(event, System.currentTimeMillis())
+        }
 
         val intent = Intent(context, ReminderReceiver::class.java).apply {
             putExtra(EXTRA_EVENT_ID, event.id)
@@ -243,6 +268,9 @@ class ReminderScheduler @Inject constructor(
     fun cancelAllForEvent(eventId: Long) {
         cancelReminder(eventId)
         stateStore.clearEvent(eventId)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching { reminderLogRepository.deleteForEvent(eventId) }
+        }
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.cancel(NOTIFICATION_TAG_REMINDER, eventId.toInt())
         manager.cancel(NOTIFICATION_TAG_COUNTDOWN, eventId.toInt())

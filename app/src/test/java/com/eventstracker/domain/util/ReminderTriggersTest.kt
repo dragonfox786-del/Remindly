@@ -138,4 +138,89 @@ class ReminderTriggersTest {
         assertNull(EventDateUtils.turnsAge(base.copy(birthYear = 2026), today, utc))
         assertNull(EventDateUtils.turnsAge(base.copy(birthYear = 1800), today, utc))
     }
+
+    private fun customEvent(vararg minutes: Int) =
+        event(LocalDateTime.of(2026, 6, 20, 18, 0), ReminderType.CUSTOM)
+            .copy(reminderOffsetsMinutes = minutes.toList())
+
+    @Test
+    fun nextOffsetTrigger_overListPicksEarliestFutureTrigger() {
+        val offsets = listOf(7 * day, day, 0L)
+        assertEquals(occurrence - 7 * day, ReminderTriggers.nextOffsetTrigger(offsets, occurrence, 0L))
+        assertEquals(occurrence - day, ReminderTriggers.nextOffsetTrigger(offsets, occurrence, occurrence - 7 * day))
+        assertEquals(occurrence, ReminderTriggers.nextOffsetTrigger(offsets, occurrence, occurrence - day))
+        assertNull(ReminderTriggers.nextOffsetTrigger(offsets, occurrence, occurrence))
+        assertNull(ReminderTriggers.nextOffsetTrigger(emptyList(), occurrence, 0L))
+    }
+
+    @Test
+    fun effectiveOffsets_customDedupesAndLegacyUsesTypeOffsets() {
+        assertEquals(listOf(day, 0L), customEvent(1440, 0, 1440).effectiveOffsetsMillis())
+        assertEquals(listOf(day), event(LocalDateTime.of(2026, 6, 20, 18, 0), ReminderType.DEFAULT).effectiveOffsetsMillis())
+        assertEquals(emptyList<Long>(), customEvent().effectiveOffsetsMillis())
+    }
+
+    @Test
+    fun offsetLabel_formatsPresetsAndOtherValues() {
+        assertEquals("At event time", ReminderTriggers.offsetLabel(0))
+        assertEquals("1 day before", ReminderTriggers.offsetLabel(1440))
+        assertEquals("2 days before", ReminderTriggers.offsetLabel(2880))
+        assertEquals("3 days before", ReminderTriggers.offsetLabel(4320))
+        assertEquals("1 week before", ReminderTriggers.offsetLabel(10080))
+        assertEquals("2 weeks before", ReminderTriggers.offsetLabel(20160))
+        assertEquals("1 month before", ReminderTriggers.offsetLabel(43200))
+        assertEquals("5 hours before", ReminderTriggers.offsetLabel(300))
+        assertEquals("1 hour before", ReminderTriggers.offsetLabel(60))
+        assertEquals("45 min before", ReminderTriggers.offsetLabel(45))
+        assertEquals("21 days before", ReminderTriggers.offsetLabel(21 * 1440))
+    }
+
+    @Test
+    fun cardLabel_customShowsLargestPendingWithPlusCount() {
+        val e = customEvent(10080, 1440, 0)
+        assertEquals("1 week before +2", ReminderTriggers.cardLabel(e, instant(LocalDateTime.of(2026, 6, 10, 9, 0)), utc, Locale.US))
+        assertEquals("1 day before +1", ReminderTriggers.cardLabel(e, instant(LocalDateTime.of(2026, 6, 15, 9, 0)), utc, Locale.US))
+        assertEquals("At event time", ReminderTriggers.cardLabel(e, instant(LocalDateTime.of(2026, 6, 19, 20, 0)), utc, Locale.US))
+        assertEquals("Reminded", ReminderTriggers.cardLabel(e, instant(LocalDateTime.of(2026, 6, 20, 19, 0)), utc, Locale.US))
+    }
+
+    @Test
+    fun cardLabel_customSingleAndEmpty() {
+        val now = instant(LocalDateTime.of(2026, 6, 10, 9, 0))
+        assertEquals("1 day before", ReminderTriggers.cardLabel(customEvent(1440), now, utc, Locale.US))
+        assertEquals("No reminder", ReminderTriggers.cardLabel(customEvent(), now, utc, Locale.US))
+    }
+
+    @Test
+    fun summary_listsCustomOffsetsLargestFirst() {
+        assertEquals("1 week before, 1 day before", ReminderTriggers.summary(customEvent(1440, 10080)))
+        assertEquals("No reminder", ReminderTriggers.summary(customEvent()))
+        assertEquals("24 hours before", ReminderTriggers.summary(event(LocalDateTime.of(2026, 6, 20, 18, 0), ReminderType.DEFAULT)))
+    }
+
+    @Test
+    fun reminderSelection_mapsLegacyTypesAndBack() {
+        assertEquals(listOf(1440), ReminderSelection.from(ReminderType.DEFAULT, emptyList()).offsetsMinutes)
+        assertEquals(listOf(0), ReminderSelection.from(ReminderType.ON_THE_DAY, emptyList()).offsetsMinutes)
+        assertEquals(listOf(10080, 1440), ReminderSelection.from(ReminderType.WEEK_AND_DAY_BEFORE, emptyList()).offsetsMinutes)
+        val nudge = ReminderSelection.from(ReminderType.SIX_HOURS, emptyList())
+        assertEquals(ReminderType.SIX_HOURS, nudge.nudge)
+        assertEquals(ReminderType.SIX_HOURS, nudge.toReminderType())
+        assertEquals(emptyList<Int>(), nudge.toStoredOffsets())
+        assertEquals(ReminderType.NONE, ReminderSelection(emptyList(), ReminderType.NONE).toReminderType())
+        val custom = ReminderSelection(listOf(1440, 10080), ReminderType.NONE)
+        assertEquals(ReminderType.CUSTOM, custom.toReminderType())
+        assertEquals(listOf(10080, 1440), custom.toStoredOffsets())
+    }
+
+    @Test
+    fun reminderLogRules_missedAfterTwoHoursOrPassedOccurrence() {
+        val fired = 1_000_000_000L
+        val future = fired + 10 * day
+        assertEquals(false, ReminderLogRules.isMissed(fired, future, fired + 30 * 60_000L))
+        assertEquals(true, ReminderLogRules.isMissed(fired, future, fired + 2 * hour + 1))
+        assertEquals(true, ReminderLogRules.isMissed(fired, fired + hour, fired + hour + 10 * 60_000L))
+        assertEquals(false, ReminderLogRules.isMissed(fired, fired, fired + 60_000L))
+        assertEquals("reminded 3h ago", ReminderLogRules.agoLabel(fired, fired + 3 * hour))
+    }
 }

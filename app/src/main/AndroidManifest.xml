@@ -31,6 +31,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".notifications.SnoozeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Remindly.Translucent" />
+
         <receiver
             android:name=".notifications.ReminderReceiver"
             android:exported="false" />
@@ -54,6 +61,23 @@
         </receiver>
 
         <receiver
+            android:name=".widgets.StackWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_stack_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_stack_info" />
+        </receiver>
+
+        <service
+            android:name=".widgets.StackWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <receiver
             android:name=".widgets.EventWidgetReceiver"
             android:exported="true">
             <intent-filter>
@@ -74,6 +98,19 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_countdown_info" />
         </receiver>
+
+        <activity
+            android:name=".widgets.CountdownWidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Remindly">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".widgets.WidgetRefreshReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".widgets.WishesWidgetReceiver"

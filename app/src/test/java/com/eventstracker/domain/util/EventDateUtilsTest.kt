@@ -386,9 +386,25 @@ class EventDateUtilsTest {
 
         val twoHoursFifteenBefore = ZonedDateTime.of(today, LocalTime.of(6, 45), utcZone).toInstant().toEpochMilli()
         assertEquals("In 2h 15m", EventDateUtils.getDetailedCountdownText(todayEvent, twoHoursFifteenBefore, utcZone))
+        assertEquals("In 2:15:00", EventDateUtils.getDetailedCountdownText(todayEvent, twoHoursFifteenBefore, utcZone, withSeconds = true))
 
         val thirtyMinsBefore = ZonedDateTime.of(today, LocalTime.of(8, 30), utcZone).toInstant().toEpochMilli()
         assertEquals("In 30m", EventDateUtils.getDetailedCountdownText(todayEvent, thirtyMinsBefore, utcZone))
+        assertEquals("In 0:30:00", EventDateUtils.getDetailedCountdownText(todayEvent, thirtyMinsBefore, utcZone, withSeconds = true))
+
+        val atFiveTwentyLeft = ZonedDateTime.of(today, LocalTime.of(3, 39, 47), utcZone).toInstant().toEpochMilli()
+        assertEquals("In 5:20:13", EventDateUtils.getDetailedCountdownText(todayEvent, atFiveTwentyLeft, utcZone, withSeconds = true))
+        assertTrue(EventDateUtils.isWithinLiveCountdownWindow(todayEvent, atFiveTwentyLeft, utcZone))
+
+        val nineHoursBeforeTomorrow = ZonedDateTime.of(today, LocalTime.of(0, 0), utcZone).toInstant().toEpochMilli()
+        assertEquals(
+            "In 9:00:00",
+            EventDateUtils.getDetailedCountdownText(todayEvent, nineHoursBeforeTomorrow, utcZone, withSeconds = true)
+        )
+
+        val crossMidnightEvent = eventAt(today.plusDays(1), EventCategory.OTHER, hour = 1, minute = 0)
+        val elevenPm = ZonedDateTime.of(today, LocalTime.of(23, 0), utcZone).toInstant().toEpochMilli()
+        assertEquals("In 2:00:00", EventDateUtils.getDetailedCountdownText(crossMidnightEvent, elevenPm, utcZone, withSeconds = true))
 
         val afterEventToday = ZonedDateTime.of(today, LocalTime.of(10, 0), utcZone).toInstant().toEpochMilli()
         assertEquals("Today!", EventDateUtils.getDetailedCountdownText(todayEvent, afterEventToday, utcZone))

@@ -17,10 +17,41 @@ object ReminderTriggers {
      * [occurrenceMillis], or null when none is left (NONE, interval types, or all already passed).
      */
     fun nextOffsetTrigger(type: ReminderType, occurrenceMillis: Long, nowMillis: Long): Long? =
-        type.offsetsMillis
+        nextOffsetTrigger(type.offsetsMillis, occurrenceMillis, nowMillis)
+
+    /** The next trigger strictly after [nowMillis] over an explicit list of offsets (millis before the event). */
+    fun nextOffsetTrigger(offsetsMillis: List<Long>, occurrenceMillis: Long, nowMillis: Long): Long? =
+        offsetsMillis
             .map { occurrenceMillis - it }
             .filter { it > nowMillis }
             .minOrNull()
+
+    /** Human label for a reminder offset given in minutes before the event (0 = at event time). */
+    fun offsetLabel(minutes: Int): String {
+        val day = 1440
+        return when {
+            minutes <= 0 -> "At event time"
+            minutes == day -> "1 day before"
+            minutes == 3 * day -> "3 days before"
+            minutes == 7 * day -> "1 week before"
+            minutes == 14 * day -> "2 weeks before"
+            minutes == 30 * day -> "1 month before"
+            minutes % day == 0 -> "${minutes / day} days before"
+            minutes % 60 == 0 -> {
+                val h = minutes / 60
+                if (h == 1) "1 hour before" else "$h hours before"
+            }
+            else -> "$minutes min before"
+        }
+    }
+
+    /** Detailed one-line summary of all configured reminders (used in expanded event details). */
+    fun summary(event: Event): String {
+        if (event.reminderType != ReminderType.CUSTOM) return event.reminderType.displayName
+        val offsets = event.reminderOffsetsMinutes.distinct().sortedDescending()
+        if (offsets.isEmpty()) return ReminderType.NONE.displayName
+        return offsets.joinToString(", ") { offsetLabel(it) }
+    }
 
     /** The next interval-reminder trigger (window = 24h before the event) after [nowMillis], or null. */
     fun nextIntervalTrigger(type: ReminderType, occurrenceMillis: Long, nowMillis: Long): Long? {
@@ -34,7 +65,7 @@ object ReminderTriggers {
         return trigger.takeIf { it <= occurrenceMillis }
     }
 
-    private fun offsetLabel(offsetMillis: Long): String = when {
+    private fun legacyOffsetLabel(offsetMillis: Long): String = when {
         offsetMillis >= 7 * DAY_MILLIS -> "1 week before"
         offsetMillis >= DAY_MILLIS -> "24h before"
         else -> "On the day"
@@ -53,6 +84,7 @@ object ReminderTriggers {
     ): String {
         val type = event.reminderType
         if (type == ReminderType.NONE) return "No reminder"
+        if (type == ReminderType.CUSTOM && event.effectiveOffsetsMillis().isEmpty()) return "No reminder"
 
         // Use the occurrence the card displays (date-based: an event later today OR earlier today
         // is still "today"), not nextOccurrenceMillis, which rolls to next year once today's time passes.
@@ -70,9 +102,16 @@ object ReminderTriggers {
             return "Next reminder $time"
         }
 
+        if (type == ReminderType.CUSTOM) {
+            val pending = event.effectiveOffsetsMillis().filter { occurrence - it > nowMillis }
+            val largest = pending.maxOrNull() ?: return "Reminded"
+            val base = offsetLabel((largest / 60_000L).toInt())
+            return if (pending.size > 1) "$base +${pending.size - 1}" else base
+        }
+
         val pendingOffset = type.offsetsMillis
             .filter { occurrence - it > nowMillis }
             .maxOrNull()
-        return if (pendingOffset != null) offsetLabel(pendingOffset) else "Reminded"
+        return if (pendingOffset != null) legacyOffsetLabel(pendingOffset) else "Reminded"
     }
 }

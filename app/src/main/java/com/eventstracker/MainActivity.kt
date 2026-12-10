@@ -17,7 +17,9 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.eventstracker.data.repository.ReminderLogRepository
 import com.eventstracker.notifications.CountdownNotificationManager
+import com.eventstracker.notifications.NotificationIntents
 import com.eventstracker.security.AppLockController
 import com.eventstracker.security.AppLockHost
 import com.eventstracker.security.AppLockManager
@@ -33,6 +35,7 @@ import javax.inject.Inject
 class MainActivity : FragmentActivity() {
 
     @Inject lateinit var appLockManager: AppLockManager
+    @Inject lateinit var reminderLogRepository: ReminderLogRepository
     private lateinit var appLock: AppLockController
 
     private var pendingOpenEventId by mutableStateOf<Long?>(null)
@@ -55,6 +58,7 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) {
             pendingOpenEventId = extractOpenEventId(intent)
             pendingWishesEventId = extractOpenWishesEventId(intent)
+            markReminderDoneIfOpenedFromNotification(intent)
         }
         setContent {
             RemindlyTheme {
@@ -101,6 +105,19 @@ class MainActivity : FragmentActivity() {
         extractOpenWishesEventId(intent)?.let { eventId ->
             pendingWishesEventId = eventId
         }
+        markReminderDoneIfOpenedFromNotification(intent)
+    }
+
+    /** Tapping a reminder notification (remindly://event/{id}/reminder/open) marks its log entry DONE. */
+    private fun markReminderDoneIfOpenedFromNotification(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme != "remindly") return
+        val segments = uri.pathSegments
+        if (segments.getOrNull(1) != NotificationIntents.KIND_REMINDER ||
+            segments.getOrNull(2) != NotificationIntents.ACTION_OPEN
+        ) return
+        val eventId = segments.getOrNull(0)?.toLongOrNull() ?: return
+        lifecycleScope.launch { runCatching { reminderLogRepository.markDoneForEvent(eventId) } }
     }
 
     private fun extractOpenEventId(intent: Intent?): Long? {

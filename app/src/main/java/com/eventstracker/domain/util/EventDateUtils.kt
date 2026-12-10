@@ -284,10 +284,39 @@ object EventDateUtils {
         }
     }
 
-    fun getDetailedCountdownText(
+    private const val MILLIS_PER_DAY = 86_400_000L
+
+    private fun formatHms(remainingMillis: Long): String {
+        val totalSeconds = remainingMillis / 1_000L
+        val hours = totalSeconds / 3_600L
+        val minutes = (totalSeconds % 3_600L) / 60L
+        val seconds = totalSeconds % 60L
+        return "In $hours:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}"
+    }
+
+    /** True when the next occurrence is in the future and less than 24h away (countdown shows seconds). */
+    fun isWithinLiveCountdownWindow(
         event: Event,
         nowMillis: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault()
+    ): Boolean {
+        val today = instantToLocalDate(nowMillis, zoneId)
+        val nextDate = nextOccurrenceDate(event, today, zoneId)
+        val eventTime = toLocalDateTime(event.date).toLocalTime()
+        val remaining = occurrenceToInstantMillis(nextDate.atTime(eventTime), zoneId) - nowMillis
+        return remaining in 1L until MILLIS_PER_DAY
+    }
+
+    /**
+     * [withSeconds] = true only for text that is redrawn every second (the in-app live countdown).
+     * Notifications and other one-shot text keep the minute-level form so they never show a
+     * frozen seconds value.
+     */
+    fun getDetailedCountdownText(
+        event: Event,
+        nowMillis: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        withSeconds: Boolean = false
     ): String {
         val today = instantToLocalDate(nowMillis, zoneId)
         val nextDate = nextOccurrenceDate(event, today, zoneId)
@@ -295,6 +324,10 @@ object EventDateUtils {
         val eventTime = toLocalDateTime(event.date).toLocalTime()
         val targetMillis = occurrenceToInstantMillis(nextDate.atTime(eventTime), zoneId)
         val remainingMillis = targetMillis - nowMillis
+
+        if (withSeconds && remainingMillis in 1L until MILLIS_PER_DAY) {
+            return formatHms(remainingMillis)
+        }
 
         return when {
             days == 0L -> {

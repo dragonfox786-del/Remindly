@@ -14,6 +14,7 @@ import androidx.work.workDataOf
 import com.eventstracker.data.backup.BackupManager
 import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.widgets.EventWidget
+import com.eventstracker.widgets.WidgetRefresh
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.first
@@ -29,7 +30,7 @@ class WidgetRefreshWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         return try {
-            EventWidget.updateAllWidgets(context)
+            WidgetRefresh.refreshAllWidgets(context)
             Result.success()
         } catch (_: Exception) {
             Result.retry()
@@ -135,16 +136,12 @@ object RemindlyWorkers {
         // Date-change refresh. KEEP leaves an already queued job in place; the worker re-arms itself.
         enqueueMidnightRefresh(context, MIDNIGHT_WORK_A, ExistingWorkPolicy.KEEP)
 
-        // Detailed countdown text includes hours/minutes, so refresh widgets at the
-        // shortest WorkManager periodic interval. This is best-effort and may be
-        // deferred by Android battery optimizations.
         val widgetRefreshRequest = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(
-            15, TimeUnit.MINUTES
+            6, TimeUnit.HOURS
         ).build()
         workManager.enqueueUniquePeriodicWork(
             WIDGET_REFRESH_WORK_NAME,
-            // UPDATE is important for existing installs: KEEP would preserve the old 6-hour schedule.
-            ExistingPeriodicWorkPolicy.UPDATE,
+            ExistingPeriodicWorkPolicy.KEEP,
             widgetRefreshRequest
         )
 

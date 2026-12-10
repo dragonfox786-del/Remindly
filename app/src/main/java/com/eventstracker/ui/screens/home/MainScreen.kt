@@ -86,6 +86,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -124,9 +125,13 @@ import com.eventstracker.ui.components.softGlowRing
 import com.eventstracker.ui.components.AccentTile
 import com.eventstracker.ui.components.CategoryColor
 import com.eventstracker.ui.components.DockClearance
+import com.eventstracker.ui.components.AnimatedFavoriteIcon
 import com.eventstracker.ui.components.EventCard
+import com.eventstracker.ui.components.RemovableItem
+import com.eventstracker.ui.components.rememberRemovalState
 import com.eventstracker.ui.components.HeaderIconButton
 import com.eventstracker.ui.components.InsetCardAccent
+import com.eventstracker.ui.components.LiveCountdown
 import com.eventstracker.ui.components.MetaPill
 import com.eventstracker.ui.components.RollingText
 import com.eventstracker.ui.components.pressScale
@@ -166,6 +171,8 @@ fun MainScreen(
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val missedReminders by viewModel.missedReminders.collectAsState()
+    var showMissedSheet by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val animationsEnabled = rememberAnimationsEnabled()
@@ -222,13 +229,18 @@ fun MainScreen(
     }
 
     val authorize = rememberSensitiveAction()
-    uiState.pendingDeleteEvent?.let { eventToDelete ->
+    val removal = rememberRemovalState()
+    uiState.pendingDeleteEvent?.takeIf { it.id != removal.removingId }?.let { eventToDelete ->
         AlertDialog(
             onDismissRequest = { viewModel.dismissDeleteEvent() },
             title = { Text("Delete Event") },
             text = { Text("Are you sure you want to delete \"${eventToDelete.title}\"?") },
             confirmButton = {
-                TextButton(onClick = { authorize("Delete event") { viewModel.confirmDeleteEvent() } }) {
+                TextButton(onClick = {
+                    authorize("Delete event") {
+                        removal.remove(eventToDelete.id) { viewModel.confirmDeleteEvent() }
+                    }
+                }) {
                     Text("Delete", color = MaterialTheme.colorScheme.error)
                 }
             },
@@ -375,13 +387,32 @@ fun MainScreen(
                     viewModel.updateSearchQuery("")
                     isSearchActive = false
                 }
+                val homeListState = rememberLazyListState()
+                val hasMissed = missedReminders.isNotEmpty()
+                // The banner is inserted above the first item; LazyColumn keeps its anchor item in place,
+                // so without this the banner would appear off-screen above a list that sits at the top.
+                LaunchedEffect(hasMissed) {
+                    if (hasMissed && homeListState.firstVisibleItemIndex <= 1) {
+                        homeListState.animateScrollToItem(0)
+                    }
+                }
                 LazyColumn(
+                    state = homeListState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     contentPadding = PaddingValues(top = 14.dp, bottom = DockClearance)
                 ) {
+                    if (missedReminders.isNotEmpty() && uiState.searchQuery.isBlank()) {
+                        item(key = "missed_reminders_banner") {
+                            MissedRemindersBanner(
+                                count = missedReminders.size,
+                                onClick = { showMissedSheet = true }
+                            )
+                        }
+                    }
+
                     item(key = "upcoming_moments_hero") {
                         UpcomingMomentsHero(
                             timeOfDay = timeOfDay,
@@ -423,16 +454,32 @@ fun MainScreen(
                         }
 
                         itemsIndexed(uiState.events, key = { _, item -> item.id }) { index, event ->
-                            EventCard(
-                                modifier = Modifier.animateItemPlacement().staggeredAppear(index),
-                                event = event,
-                                onClick = { onNavigateToEditEvent(event.id) },
-                                onFavoriteClick = { viewModel.toggleFavorite(event) },
-                                onDeleteClick = { viewModel.requestDeleteEvent(event) },
-                                onSendWishesClick = { viewModel.openWishes(event) }
-                            )
+                            RemovableItem(
+                                visible = removal.removingId != event.id,
+                                modifier = Modifier.animateItemPlacement()
+                            ) {
+                                EventCard(
+                                    modifier = Modifier.staggeredAppear(index),
+                                    event = event,
+                                    onClick = { onNavigateToEditEvent(event.id) },
+                                    onFavoriteClick = { viewModel.toggleFavorite(event) },
+                                    onDeleteClick = { viewModel.requestDeleteEvent(event) },
+                                    onSendWishesClick = { viewModel.openWishes(event) }
+                                )
+                            }
                         }
                     }
+                }
+
+                if (showMissedSheet && missedReminders.isNotEmpty()) {
+                    MissedRemindersSheet(
+                        items = missedReminders,
+                        onDismissRequest = { showMissedSheet = false },
+                        onDone = { viewModel.markMissedDone(it) },
+                        onSnooze = { item, trigger -> viewModel.snoozeMissed(item, trigger) },
+                        onDismissItem = { viewModel.dismissMissed(it) },
+                        onClearAll = { viewModel.clearAllMissed() }
+                    )
                 }
             }
         }
@@ -761,10 +808,12 @@ private fun HeroPageContent(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    MetaPill(
-                        text = EventDateUtils.getDetailedCountdownText(nextEvent),
-                        accentColor = CategoryColor(nextEvent.category, nextEvent.color)
-                    )
+                    LiveCountdown(nextEvent) { countdownText ->
+                        MetaPill(
+                            text = countdownText,
+                            accentColor = CategoryColor(nextEvent.category, nextEvent.color)
+                        )
+                    }
                 } else {
                     Text(
                         text = "Nothing in this view",
@@ -936,11 +985,12 @@ private fun FavoriteHighlightsSection(
                                     corner = 14.dp
                                 )
                                 Spacer(modifier = Modifier.weight(1f))
-                                Icon(
-                                    imageVector = Icons.Filled.Favorite,
-                                    contentDescription = "Favorite",
-                                    tint = FavoriteGold,
-                                    modifier = Modifier.size(18.dp)
+                                AnimatedFavoriteIcon(
+                                    isFavorite = event.isFavorite,
+                                    activeTint = FavoriteGold,
+                                    inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    size = 18.dp,
+                                    contentDescription = "Favorite"
                                 )
                             }
 
@@ -969,10 +1019,12 @@ private fun FavoriteHighlightsSection(
 
                             Spacer(modifier = Modifier.height(8.dp))
 
-                            MetaPill(
-                                text = EventDateUtils.getDetailedCountdownText(event),
-                                accentColor = accentColor
-                            )
+                            LiveCountdown(event) { countdownText ->
+                                MetaPill(
+                                    text = countdownText,
+                                    accentColor = accentColor
+                                )
+                            }
                         }
                     }
                 }

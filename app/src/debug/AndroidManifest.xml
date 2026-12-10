@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: adb test hooks. Never merged into release. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <receiver
+            android:name="com.eventstracker.debug.DebugLabReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="com.eventstracker.debug.ADD_EVENT" />
+                <action android:name="com.eventstracker.debug.DELETE_TEST" />
+                <action android:name="com.eventstracker.debug.SET_MODE" />
+                <action android:name="com.eventstracker.debug.STATUS" />
+                <action android:name="com.eventstracker.debug.CLEAR_LOG" />
+                <action android:name="com.eventstracker.debug.SET_STACK" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

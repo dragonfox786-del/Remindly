@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_stack_item_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_stack_card"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:paddingHorizontal="8dp"
+    android:paddingVertical="12dp">
+
+    <TextView
+        android:id="@+id/widget_stack_emoji"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textSize="28sp" />
+
+    <!-- Short names: one line. -->
+    <TextView
+        android:id="@+id/widget_stack_title"
+        style="@style/WidgetStackTitlePart"
+        android:layout_marginTop="4dp" />
+
+    <!-- Long names: 2-4 pieces that slide in one after another; the factory shows the flipper
+         with the right number of children (a ViewFlipper also shows GONE children, so the count
+         must match). A real marquee only runs on the one focused text in a widget, which in a
+         stack is often a hidden card; these flippers run on every card, the front one included. -->
+    <ViewFlipper
+        android:id="@+id/widget_stack_title_flip2"
+        style="@style/WidgetStackTitleFlipper">
+
+        <TextView
+            android:id="@+id/widget_stack_title_2_1"
+            style="@style/WidgetStackTitlePart" />
+
+        <TextView
+            android:id="@+id/widget_stack_title_2_2"
+            style="@style/WidgetStackTitlePart" />
+    </ViewFlipper>
+
+    <ViewFlipper
+        android:id="@+id/widget_stack_title_flip3"
+        style="@style/WidgetStackTitleFlipper">
+
+        <TextView
+            android:id="@+id/widget_stack_title_3_1"
+            style="@style/WidgetStackTitlePart" />
+
+        <TextView
+            android:id="@+id/widget_stack_title_3_2"
+            style="@style/WidgetStackTitlePart" />
+
+        <TextView
+            android:id="@+id/widget_stack_title_3_3"
+            style="@style/WidgetStackTitlePart" />
+    </ViewFlipper>
+
+    <ViewFlipper
+        android:id="@+id/widget_stack_title_flip4"
+        style="@style/WidgetStackTitleFlipper">
+
+        <TextView
+            android:id="@+id/widget_stack_title_4_1"
+            style="@style/WidgetStackTitlePart" />
+
+        <TextView
+            android:id="@+id/widget_stack_title_4_2"
+            style="@style/WidgetStackTitlePart" />
+
+        <TextView
+            android:id="@+id/widget_stack_title_4_3"
+            style="@style/WidgetStackTitlePart" />
+
+        <TextView
+            android:id="@+id/widget_stack_title_4_4"
+            style="@style/WidgetStackTitlePart" />
+    </ViewFlipper>
+
+    <TextView
+        android:id="@+id/widget_stack_date"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:textColor="@color/widget_stack_sub_ink"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/widget_stack_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:textColor="@color/widget_stack_accent"
+        android:textSize="17sp"
+        android:textStyle="bold" />
+
+    <!-- Fixed height so auto-size can shrink "23:59:59" to fit a narrow card. -->
+    <Chronometer
+        android:id="@+id/widget_stack_chrono"
+        android:layout_width="match_parent"
+        android:layout_height="24dp"
+        android:layout_marginTop="6dp"
+        android:autoSizeMaxTextSize="17sp"
+        android:autoSizeMinTextSize="10sp"
+        android:autoSizeStepGranularity="1sp"
+        android:autoSizeTextType="uniform"
+        android:countDown="true"
+        android:gravity="center"
+        android:maxLines="1"
+        android:textColor="@color/widget_stack_accent"
+        android:textStyle="bold"
+        android:visibility="gone" />
+</LinearLayout>

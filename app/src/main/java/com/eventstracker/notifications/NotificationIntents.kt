@@ -14,6 +14,8 @@ object NotificationIntents {
     const val ACTION_WISHES = "wishes"
     const val ACTION_SNOOZE = "snooze"
     const val ACTION_DISMISS = "dismiss"
+    const val ACTION_SNOOZE_PICK = "snooze_pick"
+    const val ACTION_SWIPE = "swipe"
 
     fun uri(eventId: Long, kind: String, action: String): Uri =
         Uri.parse("remindly://event/$eventId/$kind/$action")

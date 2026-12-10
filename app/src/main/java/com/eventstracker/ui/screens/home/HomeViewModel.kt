@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.data.repository.EventRepository
+import com.eventstracker.data.repository.MissedReminder
+import com.eventstracker.data.repository.ReminderLogRepository
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
@@ -23,7 +25,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
@@ -72,8 +76,32 @@ class HomeViewModel @Inject constructor(
     private val reminderScheduler: ReminderScheduler,
     private val countdownNotificationManager: CountdownNotificationManager,
     private val settingsDataStore: SettingsDataStore,
+    private val reminderLogRepository: ReminderLogRepository,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
+
+    /** Delivered reminders nobody acted on (see ReminderLogRules.isMissed), newest first. */
+    val missedReminders: StateFlow<List<MissedReminder>> = reminderLogRepository.observeMissed()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun markMissedDone(item: MissedReminder) {
+        viewModelScope.launch { reminderLogRepository.markDone(item.logId) }
+    }
+
+    fun dismissMissed(item: MissedReminder) {
+        viewModelScope.launch { reminderLogRepository.markDismissed(item.logId) }
+    }
+
+    fun clearAllMissed() {
+        viewModelScope.launch { reminderLogRepository.dismissAll() }
+    }
+
+    fun snoozeMissed(item: MissedReminder, triggerMillis: Long) {
+        viewModelScope.launch {
+            reminderScheduler.scheduleSnoozeAt(item.event, triggerMillis, item.occurrenceMillis)
+            reminderLogRepository.markSnoozed(item.logId)
+        }
+    }
 
     private val _selectedFilter = MutableStateFlow(DEFAULT_HOME_FILTER)
     private val _searchQuery = MutableStateFlow("")

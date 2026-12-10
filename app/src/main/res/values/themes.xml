@@ -1,4 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Remindly" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Remindly.Translucent" parent="Theme.Remindly">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Translucent</item>
+    </style>
+
+    <!-- One sliding piece of a long event name on a Stack widget card. -->
+    <style name="WidgetStackTitlePart">
+        <item name="android:layout_width">match_parent</item>
+        <!-- Fixed height: auto-size needs a bounded box. Shrinks 15sp to 10sp to fit one line. -->
+        <item name="android:layout_height">22dp</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">10sp</item>
+        <item name="android:autoSizeMaxTextSize">15sp</item>
+        <item name="android:autoSizeStepGranularity">1sp</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/widget_stack_ink</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- Sliding container for the pieces of a long event name on a Stack widget card. -->
+    <style name="WidgetStackTitleFlipper">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:autoStart">true</item>
+        <item name="android:flipInterval">2200</item>
+        <item name="android:inAnimation">@anim/widget_title_in</item>
+        <item name="android:outAnimation">@anim/widget_title_out</item>
+        <item name="android:visibility">gone</item>
+    </style>
 </resources>

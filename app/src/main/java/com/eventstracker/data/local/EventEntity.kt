@@ -36,7 +36,9 @@ data class EventEntity(
     val contactPhone: String = "",
     val birthYear: Int? = null,
     val sourceCalendarId: Long? = null,
-    val sourceCalendarEventId: Long? = null
+    val sourceCalendarEventId: Long? = null,
+    /** Comma-separated minutes-before offsets for CUSTOM reminders. */
+    val reminderOffsets: String = ""
 ) {
     fun toDomain(): Event {
         val resolvedCategory = EventCategory.fromString(category)
@@ -62,7 +64,8 @@ data class EventEntity(
             contactPhone = contactPhone,
             birthYear = birthYear,
             sourceCalendarId = sourceCalendarId,
-            sourceCalendarEventId = sourceCalendarEventId
+            sourceCalendarEventId = sourceCalendarEventId,
+            reminderOffsetsMinutes = parseOffsets(reminderOffsets)
         )
     }
 
@@ -84,7 +87,16 @@ data class EventEntity(
             contactPhone = event.contactPhone,
             birthYear = event.birthYear,
             sourceCalendarId = event.sourceCalendarId,
-            sourceCalendarEventId = event.sourceCalendarEventId
+            sourceCalendarEventId = event.sourceCalendarEventId,
+            reminderOffsets = formatOffsets(event.reminderOffsetsMinutes)
         )
+
+        /** "1440,10080" -> [1440, 10080]; unparsable or negative parts are ignored. */
+        fun parseOffsets(raw: String): List<Int> =
+            raw.split(',')
+                .mapNotNull { it.trim().toIntOrNull() }
+                .filter { it >= 0 }
+
+        fun formatOffsets(offsets: List<Int>): String = offsets.joinToString(",")
     }
 }

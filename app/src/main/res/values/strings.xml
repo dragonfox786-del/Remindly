@@ -3,5 +3,33 @@
     <string name="app_name">Remindly</string>
     <string name="widget_description">Shows your upcoming birthdays, anniversaries, and events</string>
     <string name="widget_countdown_description">Days left until your next event</string>
+    <string name="widget_stack_description">Swipe through your upcoming events, one card each</string>
+    <string name="widget_stack_label">Remindly Stack</string>
+    <string name="widget_stack_empty">No upcoming events</string>
+    <string name="widget_stack_empty_favorites">No favourite events yet. Mark events with ♥ in Remindly.</string>
+    <string name="widget_preview_stack_label">In 12 days</string>
     <string name="widget_wishes_description">Today\'s birthdays and events with quick call and WhatsApp wishes</string>
+
+    <string name="widget_loading">Loading…</string>
+    <string name="widget_countdown_config_title">Choose event</string>
+    <string name="widget_countdown_config_auto">Next upcoming event (automatic)</string>
+    <string name="widget_countdown_config_auto_sub">Always shows whichever event is coming up next</string>
+    <string name="widget_countdown_config_empty">No events yet. Add one in Remindly, or keep the automatic option.</string>
+
+    <string name="widget_preview_countdown_number">12</string>
+    <string name="widget_preview_countdown_unit">days</string>
+    <string name="widget_preview_countdown_title">Maya\'s birthday</string>
+    <string name="widget_preview_title">Upcoming</string>
+    <string name="widget_preview_row1_icon">🎂</string>
+    <string name="widget_preview_row1_title">Maya\'s birthday</string>
+    <string name="widget_preview_row1_sub">in 12 days</string>
+    <string name="widget_preview_row2_icon">💍</string>
+    <string name="widget_preview_row2_title">Anniversary</string>
+    <string name="widget_preview_row2_sub">in 3 weeks</string>
+    <string name="widget_preview_row3_icon">🎉</string>
+    <string name="widget_preview_row3_title">Team party</string>
+    <string name="widget_preview_row3_sub">in 5 weeks</string>
+    <string name="widget_preview_wishes_icon">🎂</string>
+    <string name="widget_preview_wishes_title">Maya\'s birthday today</string>
+    <string name="widget_preview_wishes_sub">Send your wishes</string>
 </resources>

@@ -24,7 +24,10 @@ enum class ReminderType(val displayName: String, val hours: Int) {
     NONE("No reminder", 0),
     ON_THE_DAY("On the day", 0),
     ONE_WEEK_BEFORE("1 week before", 0),
-    WEEK_AND_DAY_BEFORE("1 week + 1 day before", 0);
+    WEEK_AND_DAY_BEFORE("1 week + 1 day before", 0),
+
+    /** Any set of offsets stored in [Event.reminderOffsetsMinutes] (0 = at event time). */
+    CUSTOM("Custom", 0);
 
     /** Repeating reminders during the 24h before the event (every N hours). */
     val isInterval: Boolean get() = this in HOUR_TYPES && this != DEFAULT
@@ -107,8 +110,23 @@ data class Event(
     val birthYear: Int? = null,
     /** Stable source identifiers used to reconcile imported device-calendar events. */
     val sourceCalendarId: Long? = null,
-    val sourceCalendarEventId: Long? = null
+    val sourceCalendarEventId: Long? = null,
+    /** Minutes before the event for each reminder; only used when [reminderType] is CUSTOM (0 = at event time). */
+    val reminderOffsetsMinutes: List<Int> = emptyList()
 ) {
+    /** Fixed reminder offsets (millis before the event) that apply to this event. */
+    fun effectiveOffsetsMillis(): List<Long> =
+        if (reminderType == ReminderType.CUSTOM) {
+            reminderOffsetsMinutes.map { it * 60_000L }.distinct()
+        } else {
+            reminderType.offsetsMillis
+        }
+
+    /** True for the classic single "24 hours before" reminder (legacy DEFAULT or CUSTOM [1440]). */
+    fun hasDefaultDayBeforeReminder(): Boolean =
+        reminderType == ReminderType.DEFAULT ||
+            (reminderType == ReminderType.CUSTOM && reminderOffsetsMinutes.distinct() == listOf(1440))
+
     fun effectiveIcon(): String = icon.ifBlank { category.emoji }
 
     fun effectiveCategoryLabel(): String = customCategoryName.ifBlank { category.displayName }

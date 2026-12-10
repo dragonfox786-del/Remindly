@@ -4,4 +4,10 @@
     <color name="anniversary">#8E4A9E</color>
     <color name="other">#4F7FA6</color>
     <color name="favorite">#C9930A</color>
+    <!-- Stack widget (classic RemoteViews; day values, night in values-night). -->
+    <color name="widget_stack_card">#FFF4F2FB</color>
+    <color name="widget_stack_stroke">#1A1C1B2E</color>
+    <color name="widget_stack_ink">#FF1C1B2E</color>
+    <color name="widget_stack_sub_ink">#FF5F5B73</color>
+    <color name="widget_stack_accent">#FF5B4BC4</color>
 </resources>

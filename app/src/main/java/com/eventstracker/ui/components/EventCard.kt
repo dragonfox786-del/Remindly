@@ -11,9 +11,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -64,7 +63,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -94,7 +92,6 @@ private class EventCardDisplay(
     val day: String,
     val month: String,
     val weekday: String,
-    val countdownText: String,
     val reminderBadgeText: String,
     val turnsAge: Int?,
     val isToday: Boolean
@@ -137,14 +134,12 @@ fun EventCard(
             day = displayDate.format(DAY_FORMATTER),
             month = displayDate.format(MONTH_FORMATTER).uppercase(),
             weekday = displayDate.format(WEEKDAY_FORMATTER),
-            countdownText = EventDateUtils.getDetailedCountdownText(event),
             reminderBadgeText = ReminderTriggers.cardLabel(event),
             turnsAge = EventDateUtils.turnsAge(event),
             isToday = displayDate == java.time.LocalDate.now()
         )
     }
     val formattedDate = display.formattedDate
-    val countdownText = display.countdownText
     val reminderBadgeText = display.reminderBadgeText
     val turnsAge = display.turnsAge
 
@@ -175,13 +170,7 @@ fun EventCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp, pressedElevation = 0.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().animateContentSize(
-                animationSpec = if (animationsOn) {
-                    spring(dampingRatio = 0.86f, stiffness = 420f)
-                } else {
-                    tween(0)
-                }
-            )
+            modifier = Modifier.fillMaxWidth()
         ) {
             InsetCardAccent(color = accentColor)
             Column(
@@ -299,14 +288,16 @@ fun EventCard(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            MetaPill(
-                                text = if (turnsAge != null) {
-                                    "$countdownText • Turns $turnsAge"
-                                } else {
-                                    countdownText
-                                },
-                                accentColor = accentColor
-                            )
+                            LiveCountdown(event) { countdownText ->
+                                MetaPill(
+                                    text = if (turnsAge != null) {
+                                        "$countdownText • Turns $turnsAge"
+                                    } else {
+                                        countdownText
+                                    },
+                                    accentColor = accentColor
+                                )
+                            }
                             if (event.repeatRule != RepeatRule.NONE) {
                                 MetaPill(
                                     text = event.repeatRule.displayName,
@@ -340,10 +331,12 @@ fun EventCard(
 
                 AnimatedVisibility(
                     visible = expanded,
-                    enter = expandVertically(animationSpec = tween(if (animationsOn) RemindlyMotion.Standard else 0)) +
-                        fadeIn(tween(if (animationsOn) RemindlyMotion.Micro else 0)),
-                    exit = shrinkVertically(animationSpec = tween(if (animationsOn) RemindlyMotion.Micro else 0)) +
-                        fadeOut(tween(if (animationsOn) RemindlyMotion.Micro else 0))
+                    enter = expandVertically(
+                        animationSpec = tween(if (animationsOn) 280 else 0, easing = FastOutSlowInEasing)
+                    ) + fadeIn(tween(if (animationsOn) 280 else 0)),
+                    exit = shrinkVertically(
+                        animationSpec = tween(if (animationsOn) 240 else 0, easing = FastOutSlowInEasing)
+                    ) + fadeOut(tween(if (animationsOn) 200 else 0))
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         EventCardExpandedContent(
@@ -390,12 +383,6 @@ private fun FavoriteToggleButton(
     onClick: () -> Unit
 ) {
     val description = if (isFavorite) "Remove from favorites" else "Add to favorites"
-    val animationsOn = rememberAnimationsEnabled()
-    val heartScale by animateFloatAsState(
-        targetValue = if (isFavorite) 1.12f else 1f,
-        animationSpec = if (animationsOn) spring(dampingRatio = 0.48f, stiffness = 520f) else tween(0),
-        label = "favoriteHeartScale"
-    )
     Surface(
         onClick = onClick,
         modifier = Modifier
@@ -409,11 +396,12 @@ private fun FavoriteToggleButton(
         }
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                contentDescription = description,
-                tint = if (isFavorite) FavoriteGold else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp).graphicsLayer { scaleX = heartScale; scaleY = heartScale }
+            AnimatedFavoriteIcon(
+                isFavorite = isFavorite,
+                activeTint = FavoriteGold,
+                inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                size = 20.dp,
+                contentDescription = description
             )
         }
     }
@@ -455,7 +443,7 @@ private fun EventCardExpandedContent(
 
     ExpandedMetaRow(
         icon = Icons.Default.Notifications,
-        text = "Reminder: ${event.reminderType.displayName}"
+        text = "Reminder: ${com.eventstracker.domain.util.ReminderTriggers.summary(event)}"
     )
     ExpandedMetaRow(
         icon = Icons.Default.Repeat,
@@ -467,6 +455,8 @@ private fun EventCardExpandedContent(
             text = "Phone: ${event.contactPhone.trim()}"
         )
     }
+
+    CountdownWidgetPinButton(event = event)
 
     Spacer(modifier = Modifier.height(14.dp))
 

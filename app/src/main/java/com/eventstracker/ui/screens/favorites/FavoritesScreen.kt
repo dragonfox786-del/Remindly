@@ -63,7 +63,10 @@ import com.eventstracker.ui.components.CategoryColor
 import com.eventstracker.ui.components.DockClearance
 import com.eventstracker.ui.components.EmptyState
 import com.eventstracker.ui.components.EventCard
+import com.eventstracker.ui.components.RemovableItem
+import com.eventstracker.ui.components.rememberRemovalState
 import com.eventstracker.ui.components.staggeredAppear
+import com.eventstracker.ui.components.LiveCountdown
 import com.eventstracker.ui.components.MetaPill
 import com.eventstracker.ui.components.OrganicBlob
 import com.eventstracker.ui.components.pastelWash
@@ -95,6 +98,7 @@ fun FavoritesScreen(
     val animationsEnabled = rememberAnimationsEnabled()
     val authorize = rememberSensitiveAction()
     var eventToDelete by remember { mutableStateOf<Event?>(null) }
+    val removal = rememberRemovalState()
     var wishesTargetEvent by remember { mutableStateOf<Event?>(null) }
 
     eventToDelete?.let { target ->
@@ -106,8 +110,8 @@ fun FavoritesScreen(
                 TextButton(
                     onClick = {
                         authorize("Delete event") {
-                            viewModel.deleteEvent(target)
                             eventToDelete = null
+                            removal.remove(target.id) { viewModel.deleteEvent(target) }
                         }
                     }
                 ) {
@@ -215,7 +219,6 @@ fun FavoritesScreen(
                                 event = event,
                                 formattedDate = EventDateUtils.nextOccurrenceDate(event, suggestionToday)
                                     .format(suggestionFormatter),
-                                countdownText = EventDateUtils.getDetailedCountdownText(event),
                                 onClick = { onNavigateToEditEvent(event.id) },
                                 onFavoriteClick = { viewModel.toggleFavorite(event) }
                             )
@@ -267,15 +270,19 @@ fun FavoritesScreen(
                     }
 
                     itemsIndexed(uiState.events, key = { _, item -> item.id }) { index, event ->
-                        EventCard(
-                            modifier = (if (animationsEnabled) Modifier.animateItemPlacement() else Modifier)
-                                .staggeredAppear(index),
-                            event = event,
-                            onClick = { onNavigateToEditEvent(event.id) },
-                            onFavoriteClick = { viewModel.toggleFavorite(event) },
-                            onDeleteClick = { eventToDelete = event },
-                            onSendWishesClick = { wishesTargetEvent = event }
-                        )
+                        RemovableItem(
+                            visible = removal.removingId != event.id,
+                            modifier = if (animationsEnabled) Modifier.animateItemPlacement() else Modifier
+                        ) {
+                            EventCard(
+                                modifier = Modifier.staggeredAppear(index),
+                                event = event,
+                                onClick = { onNavigateToEditEvent(event.id) },
+                                onFavoriteClick = { viewModel.toggleFavorite(event) },
+                                onDeleteClick = { eventToDelete = event },
+                                onSendWishesClick = { wishesTargetEvent = event }
+                            )
+                        }
                     }
                 }
             }
@@ -288,7 +295,6 @@ private fun FavoriteSuggestionRow(
     event: Event,
     modifier: Modifier = Modifier,
     formattedDate: String,
-    countdownText: String,
     onClick: () -> Unit,
     onFavoriteClick: () -> Unit
 ) {
@@ -325,13 +331,15 @@ private fun FavoriteSuggestionRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "$formattedDate · $countdownText",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                LiveCountdown(event) { countdownText ->
+                    Text(
+                        text = "$formattedDate · $countdownText",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             Surface(
                 onClick = { haptics.confirm(); onFavoriteClick() },
@@ -367,7 +375,6 @@ private fun FavoriteSpotlightCard(
     val nextDate = EventDateUtils.nextOccurrenceDate(event, today, zoneId)
     val daysUntil = ChronoUnit.DAYS.between(today, nextDate)
     val closenessProgress = (30L - daysUntil.coerceIn(0L, 30L)) / 30f
-    val detailedCountdown = EventDateUtils.getDetailedCountdownText(event, zoneId = zoneId)
     val closenessLabel = when {
         daysUntil == 0L -> "Happening today!"
         daysUntil == 1L -> "1 day away"
@@ -439,10 +446,12 @@ private fun FavoriteSpotlightCard(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                MetaPill(
-                    text = detailedCountdown,
-                    accentColor = accentColor
-                )
+                LiveCountdown(event, zoneId) { detailedCountdown ->
+                    MetaPill(
+                        text = detailedCountdown,
+                        accentColor = accentColor
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(14.dp))
 

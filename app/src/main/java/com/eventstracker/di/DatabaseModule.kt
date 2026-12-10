@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.eventstracker.data.local.CustomCategoryDao
 import com.eventstracker.data.local.EventDao
 import com.eventstracker.data.local.RemindlyDatabase
+import com.eventstracker.data.local.ReminderLogDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -86,6 +87,25 @@ object DatabaseModule {
         }
     }
 
+    /** Multiple reminders per event (CUSTOM offsets) and the reminder log behind the missed-reminders inbox. */
+    val MIGRATION_6_7 = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE events ADD COLUMN reminderOffsets TEXT NOT NULL DEFAULT ''")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `reminder_log` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`eventId` INTEGER NOT NULL, " +
+                    "`occurrenceMillis` INTEGER NOT NULL, " +
+                    "`firedAt` INTEGER NOT NULL, " +
+                    "`status` TEXT NOT NULL)"
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_reminder_log_eventId_occurrenceMillis` " +
+                    "ON `reminder_log` (`eventId`, `occurrenceMillis`)"
+            )
+        }
+    }
+
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): RemindlyDatabase {
@@ -94,7 +114,7 @@ object DatabaseModule {
             RemindlyDatabase::class.java,
             RemindlyDatabase.DATABASE_NAME
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
             .build()
     }
 
@@ -108,5 +128,11 @@ object DatabaseModule {
     @Singleton
     fun provideCustomCategoryDao(database: RemindlyDatabase): CustomCategoryDao {
         return database.customCategoryDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideReminderLogDao(database: RemindlyDatabase): ReminderLogDao {
+        return database.reminderLogDao()
     }
 }

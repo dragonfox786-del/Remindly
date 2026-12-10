@@ -12,6 +12,7 @@ import com.eventstracker.R
 import com.eventstracker.RemindlyApp
 import com.eventstracker.data.local.SettingsDataStore
 import com.eventstracker.data.repository.EventRepository
+import com.eventstracker.data.repository.ReminderLogRepository
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.ui.theme.categoryColor as resolveCategoryColor
@@ -289,6 +290,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
     @Inject
     lateinit var countdownNotificationManager: CountdownNotificationManager
 
+    @Inject
+    lateinit var reminderLogRepository: ReminderLogRepository
+
     override fun onReceive(context: Context, intent: Intent) {
         val eventId = intent.getLongExtra(EXTRA_EVENT_ID, -1L)
         if (eventId <= 0L) return
@@ -302,7 +306,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        if (notificationId > 0 && notificationTag != null) {
+        if (action == ACTION_SWIPE) {
+            // The notification is already gone (user swiped it away); nothing to cancel.
+        } else if (notificationId > 0 && notificationTag != null) {
             notificationManager.cancel(notificationTag, notificationId)
         } else {
             notificationManager.cancel(ReminderScheduler.NOTIFICATION_TAG_REMINDER, eventId.toInt())
@@ -313,10 +319,19 @@ class NotificationActionReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 val event = eventRepository.getEventById(eventId)
+                val isReminderNotification = notificationTag == ReminderScheduler.NOTIFICATION_TAG_REMINDER
                 when (action) {
+                    ACTION_SWIPE -> {
+                        if (isReminderNotification) {
+                            runCatching { reminderLogRepository.markDismissedForEvent(eventId) }
+                        }
+                    }
                     ACTION_SNOOZE -> {
                         if (event != null) {
                             reminderScheduler.scheduleSnooze(event)
+                        }
+                        if (isReminderNotification) {
+                            runCatching { reminderLogRepository.markSnoozedForEvent(eventId) }
                         }
                         if (notificationTag == ReminderScheduler.NOTIFICATION_TAG_COUNTDOWN) {
                             countdownNotificationManager.markSnoozed(
@@ -326,6 +341,9 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         }
                     }
                     ACTION_DISMISS -> {
+                        if (isReminderNotification) {
+                            runCatching { reminderLogRepository.markDismissedForEvent(eventId) }
+                        }
                         val targetOccurrence = when {
                             occurrenceMillisExtra > 0L -> occurrenceMillisExtra
                             event != null -> countdownNotificationManager.resolveTargetOccurrenceMillis(event)
@@ -346,6 +364,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_SNOOZE = "com.eventstracker.ACTION_SNOOZE"
         const val ACTION_DISMISS = "com.eventstracker.ACTION_DISMISS"
+        const val ACTION_SWIPE = "com.eventstracker.ACTION_SWIPE"
         const val EXTRA_EVENT_ID = "event_id"
         const val EXTRA_NOTIFICATION_ID = "notification_id"
         const val EXTRA_NOTIFICATION_TAG = "notification_tag"

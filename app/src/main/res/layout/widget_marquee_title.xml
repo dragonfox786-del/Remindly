@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One-line event title that scrolls when too long. A widget TextView only marquees while it has
+     focus, and <requestFocus/> is the only way to ask for it, so use this for one title per widget. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_marquee_title"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:ellipsize="marquee"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:marqueeRepeatLimit="3"
+    android:singleLine="true"
+    android:textStyle="bold">
+
+    <requestFocus />
+</TextView>

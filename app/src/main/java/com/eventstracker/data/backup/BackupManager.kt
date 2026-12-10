@@ -12,6 +12,7 @@ import com.eventstracker.domain.model.CustomCategory
 import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.domain.model.ReminderType
+import com.eventstracker.domain.util.ReminderSelection
 import com.eventstracker.domain.model.RepeatRule
 import com.eventstracker.domain.util.BackupValidation
 import com.eventstracker.domain.util.EventDuplicateKey
@@ -71,6 +72,7 @@ class BackupManager @Inject constructor(
                 put("notes", event.notes)
                 put("isFavorite", event.isFavorite)
                 put("reminderType", event.reminderType.name)
+                put("reminderOffsets", JSONArray(event.reminderOffsetsMinutes))
                 put("icon", event.icon)
                 put("color", event.color)
                 put("source", event.source)
@@ -325,8 +327,20 @@ class BackupManager @Inject constructor(
             repeatRule = repeatRule,
             customCategoryName = obj.safeString("customCategoryName", ""),
             contactPhone = obj.safeString("contactPhone", ""),
-            birthYear = obj.optInt("birthYear", 0).takeIf { it in 1..9999 }
+            birthYear = obj.optInt("birthYear", 0).takeIf { it in 1..9999 },
+            reminderOffsetsMinutes = parseReminderOffsets(obj)
         )
+    }
+
+    /** Optional "reminderOffsets" int array; missing or malformed entries are ignored. */
+    private fun parseReminderOffsets(obj: JSONObject): List<Int> {
+        val array = obj.optJSONArray("reminderOffsets") ?: return emptyList()
+        val result = mutableListOf<Int>()
+        for (i in 0 until array.length()) {
+            val value = array.optInt(i, -1)
+            if (value in 0..525_600 && value !in result) result.add(value)
+        }
+        return result.take(ReminderSelection.MAX_OFFSETS)
     }
 
     private fun parseCustomCategories(root: JSONObject): List<CustomCategory> {

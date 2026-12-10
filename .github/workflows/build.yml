@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, orion-ui, design/quiet-luxury-refresh, feature/premium-visual-redesign ]
+    branches: [ main, design/quiet-luxury-refresh, feature/premium-visual-redesign ]
   pull_request:
     branches: [ main ]
 

@@ -3,6 +3,22 @@ package com.eventstracker.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -34,7 +50,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -84,42 +99,94 @@ fun BottomNavigationBar(
     ) {
         Surface(
             shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            // Frosted-glass look: translucent surface + a brighter top edge. No real blur
+            // (Modifier.blur would blur the dock content, not what is behind it).
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
             border = BorderStroke(
                 1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.52f)
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.55f),
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)
+                    )
+                )
             ),
             shadowElevation = 12.dp
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                DockItem(
-                    icon = Icons.Default.Home,
-                    label = "Home",
-                    selected = currentRoute == Screen.Main.route,
-                    onClick = { if (currentRoute != Screen.Main.route) onNavigateToHome() }
-                )
-                DockItem(
-                    icon = Icons.Default.Favorite,
-                    label = "Favorites",
-                    selected = currentRoute == Screen.Favorites.route,
-                    onClick = { if (currentRoute != Screen.Favorites.route) onNavigateToFavorites() }
-                )
-                DockItem(
-                    icon = Icons.Default.CalendarMonth,
-                    label = "Calendar",
-                    selected = currentRoute == Screen.Calendar.route,
-                    onClick = { if (currentRoute != Screen.Calendar.route) onNavigateToCalendar() }
-                )
-                DockItem(
-                    icon = Icons.Default.Settings,
-                    label = "Settings",
-                    selected = currentRoute == Screen.Settings.route,
-                    onClick = { if (currentRoute != Screen.Settings.route) onNavigateToSettings() }
-                )
+            val routes = listOf(
+                Screen.Main.route,
+                Screen.Favorites.route,
+                Screen.Calendar.route,
+                Screen.Settings.route
+            )
+            val selectedIndex = routes.indexOf(currentRoute)
+            val tabX = remember { mutableStateListOf(0f, 0f, 0f, 0f) }
+            val tabW = remember { mutableStateListOf(0f, 0f, 0f, 0f) }
+            val targetX = if (selectedIndex >= 0) tabX[selectedIndex] else 0f
+            val targetW = if (selectedIndex >= 0) tabW[selectedIndex] else 0f
+            val indicatorX = remember { Animatable(0f) }
+            val indicatorW = remember { Animatable(0f) }
+            var placed by remember { mutableStateOf(false) }
+            LaunchedEffect(targetX, targetW, animationsOn) {
+                if (targetW <= 0f) return@LaunchedEffect
+                if (!placed || !animationsOn) {
+                    // First measurement (or reduced motion): snap, never animate from 0.
+                    indicatorX.snapTo(targetX)
+                    indicatorW.snapTo(targetW)
+                    placed = true
+                } else {
+                    val spec = spring<Float>(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
+                    launch { indicatorX.animateTo(targetX, spec) }
+                    launch { indicatorW.animateTo(targetW, spec) }
+                }
+            }
+            val density = LocalDensity.current
+
+            Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
+                if (placed && selectedIndex >= 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .offset { IntOffset(indicatorX.value.roundToInt(), 0) }
+                            .width(with(density) { indicatorW.value.toDp() })
+                            .height(48.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DockItem(
+                        icon = Icons.Default.Home,
+                        label = "Home",
+                        selected = currentRoute == Screen.Main.route,
+                        onClick = { if (currentRoute != Screen.Main.route) onNavigateToHome() },
+                        onPlaced = { x, w -> tabX[0] = x; tabW[0] = w }
+                    )
+                    DockItem(
+                        icon = Icons.Default.Favorite,
+                        label = "Favorites",
+                        selected = currentRoute == Screen.Favorites.route,
+                        onClick = { if (currentRoute != Screen.Favorites.route) onNavigateToFavorites() },
+                        onPlaced = { x, w -> tabX[1] = x; tabW[1] = w }
+                    )
+                    DockItem(
+                        icon = Icons.Default.CalendarMonth,
+                        label = "Calendar",
+                        selected = currentRoute == Screen.Calendar.route,
+                        onClick = { if (currentRoute != Screen.Calendar.route) onNavigateToCalendar() },
+                        onPlaced = { x, w -> tabX[2] = x; tabW[2] = w }
+                    )
+                    DockItem(
+                        icon = Icons.Default.Settings,
+                        label = "Settings",
+                        selected = currentRoute == Screen.Settings.route,
+                        onClick = { if (currentRoute != Screen.Settings.route) onNavigateToSettings() },
+                        onPlaced = { x, w -> tabX[3] = x; tabW[3] = w }
+                    )
+                }
             }
         }
     }
@@ -131,17 +198,13 @@ private fun DockItem(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    onPlaced: (x: Float, width: Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val haptics = rememberHaptics()
     val colors = MaterialTheme.colorScheme
     val animationsOn = rememberAnimationsEnabled()
     val colorSpec = tween<Color>(durationMillis = if (animationsOn) RemindlyMotion.Micro else 0)
-    val pillColor = animateColorAsState(
-        targetValue = if (selected) colors.primary else Color.Transparent,
-        animationSpec = colorSpec,
-        label = "dockPillColor"
-    )
     val contentColor = animateColorAsState(
         targetValue = if (selected) colors.onPrimary else colors.onSurfaceVariant,
         animationSpec = colorSpec,
@@ -151,10 +214,10 @@ private fun DockItem(
 
     Row(
         modifier = modifier
+            .onGloballyPositioned { onPlaced(it.positionInParent().x, it.size.width.toFloat()) }
             .pressScale()
             .height(48.dp)
             .clip(CircleShape)
-            .drawBehind { drawRect(pillColor.value) }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
