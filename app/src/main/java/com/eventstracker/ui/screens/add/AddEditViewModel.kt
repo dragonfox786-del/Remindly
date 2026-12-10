@@ -3,6 +3,7 @@ package com.eventstracker.ui.screens.add
 import android.content.Context
 import android.net.Uri
 import android.provider.ContactsContract
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.eventstracker.data.local.SettingsDataStore
@@ -65,7 +66,8 @@ class AddEditViewModel @Inject constructor(
     private val reminderScheduler: ReminderScheduler,
     private val countdownNotificationManager: CountdownNotificationManager,
     private val settingsDataStore: SettingsDataStore,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AddEditUiState())
@@ -80,6 +82,61 @@ class AddEditViewModel @Inject constructor(
 
     init {
         observeCustomCategories()
+        // Persist the in-progress form so it survives rotation / process death. Only after the initial
+        // state (and any restored draft) is in place, so defaults never overwrite a saved draft.
+        viewModelScope.launch {
+            _uiState.collect { state -> if (baseline != null) saveDraft(state) }
+        }
+    }
+
+    private fun saveDraft(s: AddEditUiState) {
+        savedStateHandle[DRAFT_EVENT_ID] = editingEventId ?: 0L
+        savedStateHandle[DRAFT_TITLE] = s.title
+        savedStateHandle[DRAFT_CATEGORY] = s.category.name
+        savedStateHandle[DRAFT_DATE] = s.date
+        savedStateHandle[DRAFT_NOTES] = s.notes
+        savedStateHandle[DRAFT_FAVORITE] = s.isFavorite
+        savedStateHandle[DRAFT_OFFSETS] = s.reminderOffsets.toIntArray()
+        savedStateHandle[DRAFT_NUDGE] = s.nudge.name
+        savedStateHandle[DRAFT_REPEAT] = s.repeatRule.name
+        savedStateHandle[DRAFT_ICON] = s.icon
+        savedStateHandle[DRAFT_COLOR] = s.color
+        savedStateHandle[DRAFT_CUSTOM_CATEGORY] = s.customCategoryName
+        savedStateHandle[DRAFT_PHONE] = s.contactPhone
+        savedStateHandle[DRAFT_BIRTH_YEAR] = s.birthYear
+        savedStateHandle[DRAFT_KNOW_BIRTH_YEAR] = s.knowBirthYear
+        savedStateHandle[DRAFT_HOUR] = s.hour
+        savedStateHandle[DRAFT_MINUTE] = s.minute
+        savedStateHandle[DRAFT_REPEAT_TOUCHED] = repeatRuleTouched
+    }
+
+    /** Overlays a draft saved by [saveDraft] (same event / new-event slot) on top of the loaded state. */
+    private fun restoreDraft(state: AddEditUiState): AddEditUiState {
+        val draftEventId = savedStateHandle.get<Long>(DRAFT_EVENT_ID) ?: return state
+        if (draftEventId != (editingEventId ?: 0L)) return state
+        val title = savedStateHandle.get<String>(DRAFT_TITLE) ?: return state
+        repeatRuleTouched = savedStateHandle.get<Boolean>(DRAFT_REPEAT_TOUCHED) ?: repeatRuleTouched
+        return state.copy(
+            title = title,
+            category = runCatching { EventCategory.valueOf(savedStateHandle.get<String>(DRAFT_CATEGORY).orEmpty()) }
+                .getOrDefault(state.category),
+            date = savedStateHandle.get<Long>(DRAFT_DATE) ?: state.date,
+            notes = savedStateHandle.get<String>(DRAFT_NOTES) ?: state.notes,
+            isFavorite = savedStateHandle.get<Boolean>(DRAFT_FAVORITE) ?: state.isFavorite,
+            reminderOffsets = savedStateHandle.get<IntArray>(DRAFT_OFFSETS)?.toList() ?: state.reminderOffsets,
+            nudge = runCatching { ReminderType.valueOf(savedStateHandle.get<String>(DRAFT_NUDGE).orEmpty()) }
+                .getOrDefault(state.nudge),
+            repeatRule = runCatching { RepeatRule.valueOf(savedStateHandle.get<String>(DRAFT_REPEAT).orEmpty()) }
+                .getOrDefault(state.repeatRule),
+            icon = savedStateHandle.get<String>(DRAFT_ICON) ?: state.icon,
+            color = savedStateHandle.get<String>(DRAFT_COLOR) ?: state.color,
+            customCategoryName = savedStateHandle.get<String>(DRAFT_CUSTOM_CATEGORY) ?: state.customCategoryName,
+            contactPhone = savedStateHandle.get<String>(DRAFT_PHONE) ?: state.contactPhone,
+            birthYear = savedStateHandle.get<Int>(DRAFT_BIRTH_YEAR),
+            knowBirthYear = savedStateHandle.get<Boolean>(DRAFT_KNOW_BIRTH_YEAR) ?: state.knowBirthYear,
+            hour = savedStateHandle.get<Int>(DRAFT_HOUR) ?: state.hour,
+            minute = savedStateHandle.get<Int>(DRAFT_MINUTE) ?: state.minute
+        )
     }
 
     private fun observeCustomCategories() {
@@ -123,6 +180,9 @@ class AddEditViewModel @Inject constructor(
                     )
                 }
                 baseline = _uiState.value
+                // Restore an in-progress draft (after rotation / process death); baseline stays the pristine state.
+                val restored = restoreDraft(_uiState.value)
+                if (restored != _uiState.value) _uiState.value = restored
             }
             return
         }
@@ -161,6 +221,8 @@ class AddEditViewModel @Inject constructor(
                     )
                 }
                 baseline = _uiState.value
+                val restored = restoreDraft(_uiState.value)
+                if (restored != _uiState.value) _uiState.value = restored
             } else {
                 _uiState.update { it.copy(isLoading = false, error = "Event not found") }
             }
@@ -175,7 +237,8 @@ class AddEditViewModel @Inject constructor(
             s.reminderOffsets != base.reminderOffsets || s.nudge != base.nudge || s.repeatRule != base.repeatRule ||
             s.icon != base.icon || s.color != base.color ||
             s.customCategoryName != base.customCategoryName ||
-            s.contactPhone != base.contactPhone || s.birthYear != base.birthYear
+            s.contactPhone != base.contactPhone || s.birthYear != base.birthYear ||
+            s.knowBirthYear != base.knowBirthYear
     }
 
     fun clearError() {
@@ -522,5 +585,26 @@ class AddEditViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private companion object {
+        const val DRAFT_EVENT_ID = "draft_event_id"
+        const val DRAFT_TITLE = "draft_title"
+        const val DRAFT_CATEGORY = "draft_category"
+        const val DRAFT_DATE = "draft_date"
+        const val DRAFT_NOTES = "draft_notes"
+        const val DRAFT_FAVORITE = "draft_favorite"
+        const val DRAFT_OFFSETS = "draft_offsets"
+        const val DRAFT_NUDGE = "draft_nudge"
+        const val DRAFT_REPEAT = "draft_repeat"
+        const val DRAFT_ICON = "draft_icon"
+        const val DRAFT_COLOR = "draft_color"
+        const val DRAFT_CUSTOM_CATEGORY = "draft_custom_category"
+        const val DRAFT_PHONE = "draft_phone"
+        const val DRAFT_BIRTH_YEAR = "draft_birth_year"
+        const val DRAFT_KNOW_BIRTH_YEAR = "draft_know_birth_year"
+        const val DRAFT_HOUR = "draft_hour"
+        const val DRAFT_MINUTE = "draft_minute"
+        const val DRAFT_REPEAT_TOUCHED = "draft_repeat_touched"
     }
 }

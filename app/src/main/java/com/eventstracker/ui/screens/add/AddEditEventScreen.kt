@@ -77,6 +77,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -161,15 +162,15 @@ fun AddEditEventScreen(
     var deleting by remember { mutableStateOf(false) }
 
     val authorize = rememberSensitiveAction()
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var showDiscardDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
     val requestBack: () -> Unit = {
         if (viewModel.hasUnsavedChanges()) showDiscardDialog = true else onNavigateBack()
     }
     BackHandler(enabled = !uiState.isSaving, onBack = requestBack)
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
-    var showCreateCategoryDialog by remember { mutableStateOf(false) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showTimePicker by rememberSaveable { mutableStateOf(false) }
+    var showCreateCategoryDialog by rememberSaveable { mutableStateOf(false) }
 
     val is24Hour = DateFormat.is24HourFormat(context)
     val dateFormatter = remember { DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.getDefault()) }
@@ -1087,7 +1088,7 @@ private fun ReminderPicker(
     onToggleOffset: (Int) -> Unit,
     onNudgeChange: (ReminderType) -> Unit
 ) {
-    var showCustomDialog by remember { mutableStateOf(false) }
+    var showCustomDialog by rememberSaveable { mutableStateOf(false) }
     val nudgeActive = nudge != ReminderType.NONE
     val chipOffsets = remember(selectedOffsets) {
         (REMINDER_PRESET_MINUTES + selectedOffsets.filter { it !in REMINDER_PRESET_MINUTES }.sortedDescending())
@@ -1168,8 +1169,8 @@ private fun CustomReminderDialog(
     onDismiss: () -> Unit,
     onConfirm: (minutes: Int) -> Unit
 ) {
-    var amountText by remember { mutableStateOf("") }
-    var unitMinutes by remember { mutableStateOf(1440) }
+    var amountText by rememberSaveable { mutableStateOf("") }
+    var unitMinutes by rememberSaveable { mutableStateOf(1440) }
     val units = listOf("Hours" to 60, "Days" to 1440, "Weeks" to 10080)
     val amount = amountText.toIntOrNull()
     val totalMinutes = amount?.let { it.toLong() * unitMinutes }
@@ -1261,9 +1262,9 @@ private fun CreateCustomCategoryDialog(
     onDismiss: () -> Unit,
     onCreate: (name: String, icon: String, colorHex: String) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var selectedIcon by remember { mutableStateOf(EVENT_PRESET_ICONS.getOrElse(2) { "🎉" }) }
-    var selectedColor by remember { mutableStateOf(EVENT_PRESET_COLORS.first().first) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var selectedIcon by rememberSaveable { mutableStateOf(EVENT_PRESET_ICONS.getOrElse(2) { "🎉" }) }
+    var selectedColor by rememberSaveable { mutableStateOf(EVENT_PRESET_COLORS.first().first) }
 
     AlertDialog(
         onDismissRequest = onDismiss,

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Window background shown before Compose draws (matches BackgroundLight / BackgroundDark). -->
+    <color name="remindly_window_bg">#FFF5F3EE</color>
     <color name="birthday">#D97732</color>
     <color name="anniversary">#8E4A9E</color>
     <color name="other">#4F7FA6</color>

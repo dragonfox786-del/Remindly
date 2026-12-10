@@ -136,7 +136,6 @@ class CalendarImporter @Inject constructor(
                 val titleIndex = cursor.getColumnIndexOrThrow(CalendarContract.Instances.TITLE)
                 val beginIndex = cursor.getColumnIndexOrThrow(CalendarContract.Instances.BEGIN)
                 val allDayIndex = cursor.getColumnIndexOrThrow(CalendarContract.Instances.ALL_DAY)
-                val eventTimezoneIndex = cursor.getColumnIndex(CalendarContract.Instances.EVENT_TIMEZONE)
                 val rruleIndex = cursor.getColumnIndex(CalendarContract.Instances.RRULE)
                 val descriptionIndex = cursor.getColumnIndex(CalendarContract.Instances.DESCRIPTION)
                 val attendeeStatusIndex = cursor.getColumnIndex(CalendarContract.Instances.SELF_ATTENDEE_STATUS)
@@ -167,7 +166,7 @@ class CalendarImporter @Inject constructor(
 
                     // Floating event date (wall clock encoded at UTC). All-day instances are UTC midnight of
                     // the intended date, so the UTC date is taken directly (kept at 09:00 like before).
-                    // Timed instances are real instants: use the event's own timezone if known.
+                    // Timed instances are real instants: convert in the device zone so the wall clock matches this device.
                     val normalizedStartMillis = if (isAllDay) {
                         EventDateUtils.datePickerUtcMillisToLocalEventMillis(
                             utcMillis = rawBeginMillis,
@@ -175,10 +174,7 @@ class CalendarImporter @Inject constructor(
                             minute = 0
                         )
                     } else {
-                        val eventZoneId: String? =
-                            if (eventTimezoneIndex >= 0) cursor.getString(eventTimezoneIndex) else null
-                        val eventZone = resolveZoneOrNull(eventZoneId) ?: zoneId
-                        EventDateUtils.instantToFloatingMillis(rawBeginMillis, eventZone)
+                        EventDateUtils.instantToFloatingMillis(rawBeginMillis, zoneId)
                     }
 
                     val eventDate = EventDateUtils.toLocalDate(normalizedStartMillis)
@@ -258,15 +254,6 @@ class CalendarImporter @Inject constructor(
                         .thenBy { it.startMillis }
                         .thenBy { it.title.lowercase(Locale.US) }
                 )
-        }
-    }
-
-    private fun resolveZoneOrNull(id: String?): ZoneId? {
-        if (id.isNullOrBlank()) return null
-        return try {
-            ZoneId.of(id)
-        } catch (_: Exception) {
-            null
         }
     }
 

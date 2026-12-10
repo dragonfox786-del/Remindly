@@ -17,6 +17,7 @@ import com.eventstracker.domain.model.Event
 import com.eventstracker.domain.model.EventCategory
 import com.eventstracker.ui.theme.categoryColor as resolveCategoryColor
 import com.eventstracker.domain.util.EventDateUtils
+import com.eventstracker.security.AppLockManager
 import com.eventstracker.ui.permissions.PermissionHelper
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -34,7 +35,8 @@ import javax.inject.Singleton
 class CountdownNotificationManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val eventRepository: EventRepository,
-    private val settingsDataStore: SettingsDataStore
+    private val settingsDataStore: SettingsDataStore,
+    private val appLockManager: AppLockManager
 ) {
 
     private val prefs by lazy {
@@ -212,7 +214,8 @@ class CountdownNotificationManager @Inject constructor(
         )
 
         val countdownText = EventDateUtils.getDetailedCountdownText(event, nowMillis, zoneId)
-        val notification = NotificationCompat.Builder(context, RemindlyApp.COUNTDOWN_CHANNEL_ID)
+        val lockEnabled = appLockManager.isEnabled
+        val builder = NotificationCompat.Builder(context, RemindlyApp.COUNTDOWN_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("${event.effectiveIcon()} ${event.notificationTitle()}")
             .setContentText("⏳ $countdownText")
@@ -227,7 +230,18 @@ class CountdownNotificationManager @Inject constructor(
             .addAction(R.drawable.ic_notification, "Snooze", snoozePendingIntent)
             .addAction(R.drawable.ic_notification, "Dismiss", dismissPendingIntent)
             .addAction(R.drawable.ic_notification, "Open App", openAppPendingIntent)
-            .build()
+        if (lockEnabled) {
+            // Hide event details on the lock screen while the app lock is on.
+            val publicVersion = NotificationCompat.Builder(context, RemindlyApp.COUNTDOWN_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Remindly")
+                .setContentText("Countdown running")
+                .build()
+            builder
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicVersion)
+        }
+        val notification = builder.build()
 
         notificationManager.notify(ReminderScheduler.NOTIFICATION_TAG_COUNTDOWN, notificationId, notification)
     }
