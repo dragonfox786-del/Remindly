@@ -70,7 +70,11 @@ class WishesWidget : GlanceAppWidget() {
             val model by produceState(initial, tick) {
                 value = loadModel(context, id)
             }
-            WishesContent(context, model.todays, model.next)
+            if (isWidgetLocked(context)) {
+                LockedWidgetContent(context)
+            } else {
+                WishesContent(context, model.todays, model.next)
+            }
         }
     }
 

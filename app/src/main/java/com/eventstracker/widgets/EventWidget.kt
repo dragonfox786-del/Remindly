@@ -64,6 +64,7 @@ class EventWidget : GlanceAppWidget() {
     interface WidgetEntryPoint {
         fun eventRepository(): EventRepository
         fun settingsDataStore(): SettingsDataStore
+        fun appLockManager(): com.eventstracker.security.AppLockManager
     }
 
     private data class WidgetEventItem(
@@ -95,14 +96,18 @@ class EventWidget : GlanceAppWidget() {
             val model by produceState(initial, tick) {
                 value = loadModel(context, id)
             }
-            EventWidgetContent(
-                context = context,
-                upcomingEvents = model.upcomingEvents,
-                totalFavoritesCount = model.totalFavoritesCount,
-                today = model.today,
-                nowMillis = model.nowMillis,
-                zoneId = model.zoneId
-            )
+            if (isWidgetLocked(context)) {
+                LockedWidgetContent(context)
+            } else {
+                EventWidgetContent(
+                    context = context,
+                    upcomingEvents = model.upcomingEvents,
+                    totalFavoritesCount = model.totalFavoritesCount,
+                    today = model.today,
+                    nowMillis = model.nowMillis,
+                    zoneId = model.zoneId
+                )
+            }
         }
     }
 

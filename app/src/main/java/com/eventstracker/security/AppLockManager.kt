@@ -3,7 +3,12 @@ package com.eventstracker.security
 import android.content.Context
 import android.os.SystemClock
 import android.util.Base64
+import com.eventstracker.widgets.WidgetRefresh
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +46,7 @@ sealed interface PinCheck {
 class AppLockManager @Inject constructor(
     @ApplicationContext context: Context
 ) {
+    private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _config = MutableStateFlow(readConfig())
@@ -85,6 +91,7 @@ class AppLockManager @Inject constructor(
         resetFailures()
         refresh()
         _locked.value = false
+        refreshWidgets()
     }
 
     fun changePin(pin: String) {
@@ -98,6 +105,14 @@ class AppLockManager @Inject constructor(
         refresh()
         backgroundedAt = 0L
         _locked.value = false
+        refreshWidgets()
+    }
+
+    /** Widgets hide their details while the lock is on, so redraw them when it is toggled. */
+    private fun refreshWidgets() {
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            runCatching { WidgetRefresh.refreshAllWidgets(appContext) }
+        }
     }
 
     fun setBiometricEnabled(enabled: Boolean) {

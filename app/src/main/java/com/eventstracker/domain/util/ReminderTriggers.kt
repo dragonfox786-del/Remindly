@@ -26,6 +26,55 @@ object ReminderTriggers {
             .filter { it > nowMillis }
             .minOrNull()
 
+    /** A reminder trigger that came due while the device/app could not deliver it. */
+    data class MissedTrigger(val occurrenceMillis: Long, val triggerMillis: Long)
+
+    /**
+     * All offsets (millis before the event) at which [event] would have fired a reminder, for catch-up:
+     * DEFAULT = 24h before, interval types = every N hours inside the 24h window, others = their offsets.
+     */
+    fun catchUpOffsets(event: Event): List<Long> {
+        val type = event.reminderType
+        return when {
+            type == ReminderType.NONE -> emptyList()
+            type == ReminderType.DEFAULT -> listOf(DAY_MILLIS)
+            type.isInterval -> {
+                val interval = type.hours * HOUR_MILLIS
+                generateSequence(DAY_MILLIS) { it - interval }.takeWhile { it >= 0L }.toList()
+            }
+            else -> event.effectiveOffsetsMillis()
+        }
+    }
+
+    /**
+     * The single most recent trigger (over [occurrences]) that is already in the past but within
+     * [triggerGraceMillis], whose occurrence is not more than [occurrenceGraceMillis] in the past, that
+     * was not created before the event existed ([notBeforeMillis]) and whose occurrence is not already
+     * [isNotified]. Null when nothing was missed.
+     */
+    fun missedTrigger(
+        offsetsMillis: List<Long>,
+        occurrences: List<Long>,
+        nowMillis: Long,
+        notBeforeMillis: Long = Long.MIN_VALUE,
+        isNotified: (Long) -> Boolean = { false },
+        triggerGraceMillis: Long = DAY_MILLIS,
+        occurrenceGraceMillis: Long = 12 * HOUR_MILLIS
+    ): MissedTrigger? {
+        var best: MissedTrigger? = null
+        for (occurrence in occurrences.distinct()) {
+            if (occurrence < nowMillis - occurrenceGraceMillis) continue
+            if (isNotified(occurrence)) continue
+            for (offset in offsetsMillis) {
+                val trigger = occurrence - offset
+                if (trigger > nowMillis || trigger < nowMillis - triggerGraceMillis) continue
+                if (trigger < notBeforeMillis) continue
+                if (best == null || trigger > best.triggerMillis) best = MissedTrigger(occurrence, trigger)
+            }
+        }
+        return best
+    }
+
     /** Human label for a reminder offset given in minutes before the event (0 = at event time). */
     fun offsetLabel(minutes: Int): String {
         val day = 1440
